@@ -34,7 +34,9 @@ If no round passes, you get the round the detectors liked best. Text that alread
 passes is returned untouched.
 
 Each check takes 10 to 20 seconds. Free limits: ZeroGPT takes up to 15,000 characters;
-GPTZero needs at least 250 characters and gives guests a monthly allowance. If either
+GPTZero needs at least 250 characters and gives guests a monthly allowance. As of
+December 2026 GPTZero sometimes shows a captcha to automated browsers; the tool does
+not solve it, so set `DESLOPIFY_DETECTORS=zerogpt` if it keeps appearing. If either
 site changes its page, the selectors in `src/deslopifier/detectors/web.py` need updating.
 
 The tool returns the text plus a per-pass report and a "burstiness" score (how much
@@ -99,6 +101,8 @@ Set these as environment variables (for Claude Code, pass them with
 | `DESLOPIFY_MAX_ROUNDS` | `5` | Most rounds before giving up and returning the best one. |
 | `DESLOPIFY_DETECTORS` | `zerogpt,gptzero` | Which detector sites to check. Empty turns the loop off. |
 | `DESLOPIFY_THRESHOLD` | `0.2` | Pass when every detector scores the text below this AI probability. |
+| `DESLOPIFY_BROWSER_PATH` | unset | Path to an installed Chrome or Edge, if Playwright's own browser won't start (seen on some Windows PCs). |
+| `DESLOPIFY_BROWSER_CHANNEL` | unset | Alternative to the path: `chrome` or `msedge` uses the installed browser. |
 | `DESLOPIFY_HEADLESS` | off | Set to `1` to hide the browser window (sites may block this). |
 | `DESLOPIFY_TIMEOUT_S` | `300` | Timeout for one model call, in seconds. |
 

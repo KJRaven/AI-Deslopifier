@@ -28,7 +28,11 @@ _browser: Browser | None = None
 def get_browser(settings: Settings) -> Browser:
     global _browser
     if _browser is None:
-        _browser = Browser(headless=settings.headless)
+        _browser = Browser(
+            headless=settings.headless,
+            executable_path=settings.browser_path,
+            channel=settings.browser_channel,
+        )
     return _browser
 
 

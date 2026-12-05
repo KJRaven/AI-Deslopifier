@@ -81,7 +81,9 @@ class Browser:
         headless: bool = False,
         profile_dir: Path = DEFAULT_PROFILE,
         executable_path: str | None = None,
+        channel: str | None = None,
     ) -> None:
+        self.channel = channel
         self.headless = headless
         self.profile_dir = profile_dir
         self.executable_path = executable_path
@@ -105,13 +107,15 @@ class Browser:
                     str(self.profile_dir), headless=self.headless,
                     viewport={"width": 1280, "height": 900},
                     executable_path=self.executable_path,
+                    channel=self.channel,
                 )
             except Exception as exc:
                 await self._pw.stop()
                 self._pw = None
                 raise DetectorError(
                     f"Could not start the browser for the detector checks ({exc}). "
-                    "Run `playwright install chromium`."
+                    "Run `playwright install chromium`, or set DESLOPIFY_BROWSER_PATH to an "
+                    "installed Chrome (or DESLOPIFY_BROWSER_CHANNEL=chrome)."
                 ) from exc
         return self._ctx
 

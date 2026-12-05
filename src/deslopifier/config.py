@@ -34,6 +34,8 @@ class Settings:
     detectors: tuple[str, ...] = tuple(DEFAULT_DETECTORS.split(","))  # () turns the loop off
     threshold: float = DEFAULT_THRESHOLD  # pass when every detector's AI score is below this
     headless: bool = False
+    browser_path: str | None = None  # use an installed Chrome/Edge instead of Playwright's
+    browser_channel: str | None = None  # or a Playwright channel such as "chrome" or "msedge"
     think: bool | None = False
     timeout_s: float = DEFAULT_TIMEOUT_S
 
@@ -52,6 +54,8 @@ class Settings:
             ),
             threshold=float(os.environ.get("DESLOPIFY_THRESHOLD", DEFAULT_THRESHOLD)),
             headless=os.environ.get("DESLOPIFY_HEADLESS", "").lower() in ("1", "true", "yes"),
+            browser_path=os.environ.get("DESLOPIFY_BROWSER_PATH") or None,
+            browser_channel=os.environ.get("DESLOPIFY_BROWSER_CHANNEL") or None,
             think=_tri(os.environ.get("DESLOPIFY_THINK", "false")),
             timeout_s=float(os.environ.get("DESLOPIFY_TIMEOUT_S", DEFAULT_TIMEOUT_S)),
         )
