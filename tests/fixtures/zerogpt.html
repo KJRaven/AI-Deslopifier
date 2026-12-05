@@ -10,7 +10,7 @@ document.querySelector('.scoreButton').onclick = () => {
   const label = pct === '100%' ? 'AI/GPT Generated' : 'Human written';
   setTimeout(() => {
     document.querySelector('.flex-col-12').innerHTML =
-      `<div class="card result-card"><span class="header-text">Your Text is ${label}</span><div>${pct}</div><div>AI GPT*</div><p>${t.slice(0,40)}</p></div>`;
+      `<div class="card result-card"><span class="header-text">Your Text is ${label}</span><div>${pct}</div><div>AI GPT*</div><span class="highlights">${pct === '100%' ? `<mark class="highlight">${t.split('. ')[0]}.</mark> rest` : t}</span></div>`;
   }, 1500);
 };
 </script></body></html>

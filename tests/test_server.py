@@ -35,7 +35,7 @@ async def test_deslopify_tool_end_to_end(monkeypatch):
     assert out["rounds"] == 2  # clamped to DESLOPIFY_MAX_ROUNDS
     assert out["model"] == "fake-model"
     assert "/api/embed" in paths
-    assert [p["filter"] for p in out["passes"][:4]] == ["rules", "llm_rewrite", "rhythm", "rules"]
+    assert [p["filter"] for p in out["passes"][:5]] == ["rules", "recompose", "targeted", "rhythm", "rules"]
 
 
 def test_settings_from_env(monkeypatch):

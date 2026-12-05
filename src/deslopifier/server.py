@@ -7,7 +7,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from .config import Settings
 from .detectors.web import Browser, DetectorError, build_web_detectors
-from .filters import LLMRewriteFilter, RhythmFilter, RulesFilter
+from .filters import RecomposeFilter, RhythmFilter, RulesFilter, TargetedFilter
 from .llm import OllamaClient, OllamaError
 from .meaning import MeaningCheck
 from .pipeline import Pipeline
@@ -45,7 +45,10 @@ def build_pipeline(
 ) -> Pipeline:
     # Rules first to remove obvious tells, then the model passes, then rules again
     # because models tend to put some tells right back.
-    filters = [RulesFilter(), LLMRewriteFilter(llm), RhythmFilter(llm), RulesFilter()]
+    # Round 1 rebuilds the text from notes; later rounds rewrite only what the
+    # detectors flagged (or rebuild again if no detector reports flags).
+    filters = [RulesFilter(), RecomposeFilter(llm), TargetedFilter(llm), RhythmFilter(llm),
+               RulesFilter()]
     check = MeaningCheck(
         embedder=llm if settings.embed_model else None,
         min_similarity=settings.min_similarity,
@@ -56,7 +59,10 @@ def build_pipeline(
     )
 
 
-async def run_deslopify(text: str, settings: Settings, rounds: int | None, check_detectors: bool) -> dict:
+async def run_deslopify(
+    text: str, settings: Settings, rounds: int | None, check_detectors: bool,
+    include_history: bool = False,
+) -> dict:
     detectors = build_detectors(settings) if check_detectors and settings.detectors else []
     if rounds is None:
         # With detectors, keep going until they pass; without, one round.
@@ -70,7 +76,7 @@ async def run_deslopify(text: str, settings: Settings, rounds: int | None, check
         result = await build_pipeline(llm, settings, rounds, detectors).run(text)
     finally:
         await llm.aclose()
-    out = result.to_dict()
+    out = result.to_dict(include_history)
     out["model"] = settings.model
     out["threshold"] = settings.threshold
     return out

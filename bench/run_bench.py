@@ -58,8 +58,10 @@ async def main() -> int:
         for t in topics:
             original = await ensure_sample(llm, t)
             start = time.monotonic()
-            res = await run_deslopify(original, settings, args.rounds, True)
+            res = await run_deslopify(original, settings, args.rounds, True, include_history=True)
             (OUT / f"{t['id']}.rewritten.txt").write_text(res["text"], encoding="utf-8")
+            for i, txt in enumerate(res["history"], 1):
+                (OUT / f"{t['id']}.round{i}.txt").write_text(txt, encoding="utf-8")
             first, last = res["scores"][0], res["scores"][-1]
             row = {
                 "id": t["id"],
@@ -70,6 +72,7 @@ async def main() -> int:
                 "passed": res["passed"],
                 "rounds": res["rounds"],
                 "rejected_passes": [p for p in res["passes"] if not p["accepted"]],
+                "passes": res["passes"],
                 "seconds": round(time.monotonic() - start),
             }
             report.append(row)

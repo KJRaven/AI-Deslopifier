@@ -8,7 +8,9 @@ import httpx
 
 
 class LLM(Protocol):
-    async def complete(self, system: str, prompt: str, *, temperature: float = 0.8) -> str: ...
+    async def complete(
+        self, system: str, prompt: str, *, temperature: float = 0.8, top_p: float | None = None
+    ) -> str: ...
 
 
 class Embedder(Protocol):
@@ -58,7 +60,12 @@ class OllamaClient:
             raise OllamaError(f"Ollama returned {resp.status_code}: {resp.text[:500]}")
         return resp.json()
 
-    async def complete(self, system: str, prompt: str, *, temperature: float = 0.8) -> str:
+    async def complete(
+        self, system: str, prompt: str, *, temperature: float = 0.8, top_p: float | None = None
+    ) -> str:
+        options: dict = {"temperature": temperature}
+        if top_p is not None:
+            options["top_p"] = top_p
         payload = {
             "model": self.model,
             "stream": False,
@@ -66,7 +73,7 @@ class OllamaClient:
                 {"role": "system", "content": system},
                 {"role": "user", "content": prompt},
             ],
-            "options": {"temperature": temperature},
+            "options": options,
         }
         # num_ctx and keep_alive are left out on purpose, so the server's and
         # Modelfile's settings apply.

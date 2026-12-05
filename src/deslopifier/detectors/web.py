@@ -180,6 +180,14 @@ class ZeroGPTWeb:
             await page.locator("button.scoreButton").first.click()
             card = page.locator(".result-card").first
             score = await _poll(page, lambda: card.inner_text(), parse_zerogpt, self.timeout_s)
+            if score is not None:
+                # ZeroGPT marks the sentences it thinks are AI-written; the targeted
+                # filter rewrites just those next round.
+                try:
+                    flagged = await card.locator("mark.highlight").all_inner_texts()
+                except Exception:
+                    flagged = []
+                score.detail["flagged"] = [f.strip() for f in flagged if f.strip()]
         if score is None:
             raise DetectorError("ZeroGPT gave no result (page changed, captcha, or rate limit?)")
         return score
