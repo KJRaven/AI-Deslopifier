@@ -44,6 +44,8 @@ _OPENER_SWAPS = [
 
 # Short spoken asides people put at the start of a sentence. Only added to
 # sentences that start with a pronoun, and only at high intensity.
+# Off by default: in tests they broke sentences ("Personally, we can...") and did
+# not lower ZeroGPT scores.
 _ASIDES = ["Honestly, ", "To be fair, ", "Frankly, ", "Truth is, ", "In my experience, ",
            "Personally, "]
 _SMALL_BUT = re.compile(r"\b(small|simple|quick|minor) but (?:meaningful|important|significant|"
@@ -125,7 +127,7 @@ def _flagged(sentence: str, flagged: list[str]) -> bool:
 
 class Paraphraser:
     def __init__(self, seed: int = 0, intensity: float = 0.6, target_burstiness: float = 0.55,
-                 asides: bool = True):
+                 asides: bool = False):
         self.asides = asides
         self.seed = seed
         self.intensity = intensity
@@ -227,7 +229,7 @@ class ParaphraseFilter:
     uses_model = True  # i.e. "run the meaning check on my output"
     uses_context = True
 
-    def __init__(self, seed: int = 0, intensity: float = 0.6, asides: bool = True) -> None:
+    def __init__(self, seed: int = 0, intensity: float = 0.6, asides: bool = False) -> None:
         self.seed = seed
         self.intensity = intensity
         self.asides = asides
