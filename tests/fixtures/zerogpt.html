@@ -1,0 +1,16 @@
+<!doctype html><html><body>
+<!-- Mimics the parts of www.zerogpt.com the detector touches (checked 2026-12-05). -->
+<textarea id="textArea" class="textarea"></textarea>
+<button class="scoreButton">Detect Text</button>
+<div class="flex-col-12"></div>
+<script>
+document.querySelector('.scoreButton').onclick = () => {
+  const t = document.querySelector('#textArea').value;
+  const pct = t.includes('fast-paced') ? '100%' : '3.5%';
+  const label = pct === '100%' ? 'AI/GPT Generated' : 'Human written';
+  setTimeout(() => {
+    document.querySelector('.flex-col-12').innerHTML =
+      `<div class="card result-card"><span class="header-text">Your Text is ${label}</span><div>${pct}</div><div>AI GPT*</div><p>${t.slice(0,40)}</p></div>`;
+  }, 1500);
+};
+</script></body></html>

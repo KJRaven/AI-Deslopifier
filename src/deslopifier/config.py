@@ -7,7 +7,11 @@ from dataclasses import dataclass
 
 DEFAULT_OLLAMA_HOST = "http://localhost:11434"
 DEFAULT_MODEL = "llama3.1:8b"
-DEFAULT_MAX_ROUNDS = 3
+DEFAULT_EMBED_MODEL = "nomic-embed-text"
+DEFAULT_MAX_ROUNDS = 5
+DEFAULT_DETECTORS = "zerogpt,gptzero"
+DEFAULT_THRESHOLD = 0.2
+DEFAULT_MIN_SIMILARITY = 0.85
 DEFAULT_TIMEOUT_S = 300.0
 
 
@@ -15,7 +19,12 @@ DEFAULT_TIMEOUT_S = 300.0
 class Settings:
     ollama_host: str = DEFAULT_OLLAMA_HOST
     model: str = DEFAULT_MODEL
+    embed_model: str = DEFAULT_EMBED_MODEL  # "" turns the similarity check off
+    min_similarity: float = DEFAULT_MIN_SIMILARITY
     max_rounds: int = DEFAULT_MAX_ROUNDS
+    detectors: tuple[str, ...] = tuple(DEFAULT_DETECTORS.split(","))  # () turns the loop off
+    threshold: float = DEFAULT_THRESHOLD  # pass when every detector's AI score is below this
+    headless: bool = False
     timeout_s: float = DEFAULT_TIMEOUT_S
 
     @classmethod
@@ -23,6 +32,15 @@ class Settings:
         return cls(
             ollama_host=os.environ.get("OLLAMA_HOST", DEFAULT_OLLAMA_HOST).rstrip("/"),
             model=os.environ.get("DESLOPIFY_MODEL", DEFAULT_MODEL),
+            embed_model=os.environ.get("DESLOPIFY_EMBED_MODEL", DEFAULT_EMBED_MODEL),
+            min_similarity=float(os.environ.get("DESLOPIFY_MIN_SIMILARITY", DEFAULT_MIN_SIMILARITY)),
             max_rounds=int(os.environ.get("DESLOPIFY_MAX_ROUNDS", DEFAULT_MAX_ROUNDS)),
+            detectors=tuple(
+                d.strip().lower()
+                for d in os.environ.get("DESLOPIFY_DETECTORS", DEFAULT_DETECTORS).split(",")
+                if d.strip()
+            ),
+            threshold=float(os.environ.get("DESLOPIFY_THRESHOLD", DEFAULT_THRESHOLD)),
+            headless=os.environ.get("DESLOPIFY_HEADLESS", "").lower() in ("1", "true", "yes"),
             timeout_s=float(os.environ.get("DESLOPIFY_TIMEOUT_S", DEFAULT_TIMEOUT_S)),
         )

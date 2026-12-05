@@ -4,9 +4,41 @@ A tool that AI agents (such as Claude Code) can call to rewrite AI-generated tex
 it reads as human-written. It runs entirely on local models through
 [Ollama](https://ollama.com).
 
-**Status:** step 1 of 4 (skeleton). Right now the tool does one LLM rewrite pass per
-round. Rules-based filters, a meaning check and the AI-detector loop (ZeroGPT, GPTZero)
-come in later steps.
+**Status:** step 3 of 4. Filters and the AI-detector loop are in place; step 4 is
+testing and tuning on real samples.
+
+## How it works
+
+Each round runs the text through four filters:
+
+1. **Rules**: strips well-known AI tells with no model involved: em dashes, stock
+   phrases ("it's important to note", "delve into", "in today's fast-paced world"),
+   stock openers ("Furthermore,", "In conclusion,"), markdown and curly quotes.
+2. **Rewrite**: a local model rewrites the text in plain, casual prose.
+3. **Rhythm**: a local model varies sentence length and structure. Detectors lean on
+   how uniform sentences are. Skipped when the text is already varied.
+4. **Rules** again, since models tend to put some tells back.
+
+Every model rewrite goes through a **meaning check** against the original text: all
+numbers must survive, most names must survive, the length can't swing more than 40%,
+and an embedding model must rate it as similar. A rewrite that fails is retried once,
+then dropped in favour of the last good version.
+
+### Detector loop
+
+After the input and after each round, the text is scored on the free **ZeroGPT** and
+**GPTZero** web pages. Playwright opens a real browser on your computer, pastes the
+text, presses scan and reads the score. The loop stops as soon as every detector's AI
+score is below the threshold (20% by default), or after `DESLOPIFY_MAX_ROUNDS` rounds.
+If no round passes, you get the round the detectors liked best. Text that already
+passes is returned untouched.
+
+Each check takes 10 to 20 seconds. Free limits: ZeroGPT takes up to 15,000 characters;
+GPTZero needs at least 250 characters and gives guests a monthly allowance. If either
+site changes its page, the selectors in `src/deslopifier/detectors/web.py` need updating.
+
+The tool returns the text plus a per-pass report and a "burstiness" score (how much
+sentence length varies) before and after.
 
 ## Setup
 
@@ -14,12 +46,14 @@ come in later steps.
 
    ```sh
    ollama pull llama3.1:8b
+   ollama pull nomic-embed-text
    ```
 
-2. Install the tool (Python 3.11+):
+2. Install the tool (Python 3.11+) and the browser used for detector checks:
 
    ```sh
-   pip install -e .
+   pip install -e '.[web]'
+   playwright install chromium
    ```
 
 3. Add it to Claude Code as an MCP server:
@@ -28,8 +62,16 @@ come in later steps.
    claude mcp add deslopifier -- deslopifier-mcp
    ```
 
-   Claude Code then has a `deslopify` tool. Ask it to "deslopify this text" or tell it
+   Claude Code then has a `deslopify` tool (and `check_ai_score`, which only scores). Ask it to "deslopify this text" or tell it
    to run outgoing writing through the tool.
+
+## Command line
+
+```sh
+deslopifier run essay.txt            # rewrite until the detectors pass
+deslopifier run essay.txt --no-check # rewrite once, no detector checks
+deslopifier check essay.txt          # just score it
+```
 
 ## Configuration
 
@@ -39,8 +81,13 @@ Set these as environment variables (for Claude Code, pass them with
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `DESLOPIFY_MODEL` | `llama3.1:8b` | Ollama model used for rewrites. Bigger models rewrite better but need more RAM. |
+| `DESLOPIFY_EMBED_MODEL` | `nomic-embed-text` | Ollama embedding model for the meaning check. Set to empty to skip the similarity part. |
+| `DESLOPIFY_MIN_SIMILARITY` | `0.85` | How similar a rewrite must stay to the original (0 to 1). |
 | `OLLAMA_HOST` | `http://localhost:11434` | Where Ollama is running. |
-| `DESLOPIFY_MAX_ROUNDS` | `3` | Upper limit on rounds an agent can request. |
+| `DESLOPIFY_MAX_ROUNDS` | `5` | Most rounds before giving up and returning the best one. |
+| `DESLOPIFY_DETECTORS` | `zerogpt,gptzero` | Which detector sites to check. Empty turns the loop off. |
+| `DESLOPIFY_THRESHOLD` | `0.2` | Pass when every detector scores the text below this AI probability. |
+| `DESLOPIFY_HEADLESS` | off | Set to `1` to hide the browser window (sites may block this). |
 | `DESLOPIFY_TIMEOUT_S` | `300` | Timeout for one model call, in seconds. |
 
 ## Development
@@ -50,4 +97,5 @@ pip install -e '.[dev]'
 pytest
 ```
 
-Tests use a fake model, so they don't need Ollama running.
+Tests use a fake model and local copies of the detector pages, so they need neither
+Ollama nor internet access.

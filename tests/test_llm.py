@@ -40,3 +40,21 @@ async def test_unreachable_server_gives_hint():
     client = make_client(handler)
     with pytest.raises(OllamaError, match="ollama serve"):
         await client.complete("s", "p")
+
+
+async def test_embed_calls_embed_endpoint():
+    def handler(request):
+        body = json.loads(request.content)
+        assert request.url.path == "/api/embed"
+        assert body == {"model": "emb", "input": ["a", "b"]}
+        return httpx.Response(200, json={"embeddings": [[1.0], [2.0]]})
+
+    client = OllamaClient("m", "http://ollama.test", transport=httpx.MockTransport(handler),
+                          embed_model="emb")
+    assert await client.embed(["a", "b"]) == [[1.0], [2.0]]
+
+
+async def test_embed_without_model_errors():
+    client = make_client(lambda r: httpx.Response(200))
+    with pytest.raises(OllamaError, match="DESLOPIFY_EMBED_MODEL"):
+        await client.embed(["a"])

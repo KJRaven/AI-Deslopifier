@@ -1,0 +1,17 @@
+<!doctype html><html><body>
+<!-- Mimics the parts of app.gptzero.me the detector touches (checked 2026-12-05). -->
+<div class="tiptap ProseMirror" contenteditable="true" style="min-height:100px;border:1px solid"></div>
+<button>Scan</button>
+<button>Advanced Scan</button>
+<div id="out"></div>
+<script>
+document.querySelectorAll('button')[0].onclick = () => {
+  const t = document.querySelector('.ProseMirror').innerText;
+  const ai = t.includes('fast-paced');
+  setTimeout(() => {
+    document.querySelector('#out').innerText = ai
+      ? 'We are highly confident this text was AI generated\nChance this entire text is...\nAI 100%\nMixed 0%\nHuman 0%'
+      : 'We are highly confident this text is human\nChance this entire text is...\nAI 2%\nMixed 3%\nHuman 95%';
+  }, 1500);
+};
+</script></body></html>

@@ -17,15 +17,25 @@ async def test_deslopify_tool_end_to_end(monkeypatch):
     monkeypatch.setenv("DESLOPIFY_MAX_ROUNDS", "2")
     real_init = server.OllamaClient.__init__
 
-    def init(self, model, host, timeout_s):
-        handler = lambda r: httpx.Response(200, json={"message": {"content": "rewritten"}})
-        real_init(self, model, host, timeout_s, transport=httpx.MockTransport(handler))
+    paths = []
+
+    def handler(r):
+        paths.append(r.url.path)
+        if r.url.path == "/api/embed":
+            return httpx.Response(200, json={"embeddings": [[1.0, 0.0]]})
+        return httpx.Response(200, json={"message": {"content": "Some text from a person."}})
+
+    def init(self, model, host, timeout_s, embed_model=None):
+        real_init(self, model, host, timeout_s, transport=httpx.MockTransport(handler),
+                  embed_model=embed_model)
 
     monkeypatch.setattr(server.OllamaClient, "__init__", init)
-    out = await server.deslopify("Some AI text.", rounds=5)
-    assert out["text"] == "rewritten"
+    out = await server.deslopify("Some text that a bot wrote.", rounds=5)
+    assert out["text"] == "Some text from a person."
     assert out["rounds"] == 2  # clamped to DESLOPIFY_MAX_ROUNDS
     assert out["model"] == "fake-model"
+    assert "/api/embed" in paths
+    assert [p["filter"] for p in out["passes"][:4]] == ["rules", "llm_rewrite", "rhythm", "rules"]
 
 
 def test_settings_from_env(monkeypatch):
@@ -43,3 +53,34 @@ async def test_unreachable_ollama_reports_reason(monkeypatch):
 
     with pytest.raises(ToolError, match="ollama serve"):
         await server.deslopify("Some AI text.")
+
+
+async def test_detector_loop_through_tool(monkeypatch):
+    from deslopifier.detectors import DetectorScore
+
+    monkeypatch.setenv("DESLOPIFY_DETECTORS", "zerogpt")
+    monkeypatch.setenv("DESLOPIFY_EMBED_MODEL", "")
+    monkeypatch.setenv("DESLOPIFY_MAX_ROUNDS", "4")
+    replies = iter(["A person wrote this one, I think.", "A person wrote this, honestly.",
+                    "Some person wrote this, honestly.", "Some person wrote this one."] * 4)
+    real_init = server.OllamaClient.__init__
+
+    def init(self, model, host, timeout_s, embed_model=None):
+        handler = lambda r: httpx.Response(200, json={"message": {"content": next(replies)}})
+        real_init(self, model, host, timeout_s, transport=httpx.MockTransport(handler),
+                  embed_model=embed_model)
+
+    class Fake:
+        name = "zerogpt"
+        calls = 0
+
+        async def score(self, text):
+            Fake.calls += 1
+            return DetectorScore("zerogpt", 0.9 if Fake.calls < 3 else 0.05)
+
+    monkeypatch.setattr(server.OllamaClient, "__init__", init)
+    monkeypatch.setattr(server, "build_detectors", lambda s: [Fake()])
+    out = await server.deslopify("Some text that a bot wrote, clearly.")
+    assert out["passed"] is True
+    assert out["rounds"] == 2  # input scored, round 1 failed, round 2 passed
+    assert len(out["scores"]) == 3
