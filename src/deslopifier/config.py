@@ -7,7 +7,9 @@ from dataclasses import dataclass
 
 DEFAULT_OLLAMA_HOST = "http://localhost:11434"
 DEFAULT_MODEL = "llama3.1:8b"
+DEFAULT_EMBED_MODEL = "nomic-embed-text"
 DEFAULT_MAX_ROUNDS = 3
+DEFAULT_MIN_SIMILARITY = 0.85
 DEFAULT_TIMEOUT_S = 300.0
 
 
@@ -15,6 +17,8 @@ DEFAULT_TIMEOUT_S = 300.0
 class Settings:
     ollama_host: str = DEFAULT_OLLAMA_HOST
     model: str = DEFAULT_MODEL
+    embed_model: str = DEFAULT_EMBED_MODEL  # "" turns the similarity check off
+    min_similarity: float = DEFAULT_MIN_SIMILARITY
     max_rounds: int = DEFAULT_MAX_ROUNDS
     timeout_s: float = DEFAULT_TIMEOUT_S
 
@@ -23,6 +27,8 @@ class Settings:
         return cls(
             ollama_host=os.environ.get("OLLAMA_HOST", DEFAULT_OLLAMA_HOST).rstrip("/"),
             model=os.environ.get("DESLOPIFY_MODEL", DEFAULT_MODEL),
+            embed_model=os.environ.get("DESLOPIFY_EMBED_MODEL", DEFAULT_EMBED_MODEL),
+            min_similarity=float(os.environ.get("DESLOPIFY_MIN_SIMILARITY", DEFAULT_MIN_SIMILARITY)),
             max_rounds=int(os.environ.get("DESLOPIFY_MAX_ROUNDS", DEFAULT_MAX_ROUNDS)),
             timeout_s=float(os.environ.get("DESLOPIFY_TIMEOUT_S", DEFAULT_TIMEOUT_S)),
         )

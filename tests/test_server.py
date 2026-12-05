@@ -17,15 +17,25 @@ async def test_deslopify_tool_end_to_end(monkeypatch):
     monkeypatch.setenv("DESLOPIFY_MAX_ROUNDS", "2")
     real_init = server.OllamaClient.__init__
 
-    def init(self, model, host, timeout_s):
-        handler = lambda r: httpx.Response(200, json={"message": {"content": "rewritten"}})
-        real_init(self, model, host, timeout_s, transport=httpx.MockTransport(handler))
+    paths = []
+
+    def handler(r):
+        paths.append(r.url.path)
+        if r.url.path == "/api/embed":
+            return httpx.Response(200, json={"embeddings": [[1.0, 0.0]]})
+        return httpx.Response(200, json={"message": {"content": "Some text from a person."}})
+
+    def init(self, model, host, timeout_s, embed_model=None):
+        real_init(self, model, host, timeout_s, transport=httpx.MockTransport(handler),
+                  embed_model=embed_model)
 
     monkeypatch.setattr(server.OllamaClient, "__init__", init)
-    out = await server.deslopify("Some AI text.", rounds=5)
-    assert out["text"] == "rewritten"
+    out = await server.deslopify("Some text that a bot wrote.", rounds=5)
+    assert out["text"] == "Some text from a person."
     assert out["rounds"] == 2  # clamped to DESLOPIFY_MAX_ROUNDS
     assert out["model"] == "fake-model"
+    assert "/api/embed" in paths
+    assert [p["filter"] for p in out["passes"][:4]] == ["rules", "llm_rewrite", "rhythm", "rules"]
 
 
 def test_settings_from_env(monkeypatch):
