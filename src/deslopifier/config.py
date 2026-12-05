@@ -1,0 +1,28 @@
+"""Settings, read from environment variables so the model is easy to swap."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+
+DEFAULT_OLLAMA_HOST = "http://localhost:11434"
+DEFAULT_MODEL = "llama3.1:8b"
+DEFAULT_MAX_ROUNDS = 3
+DEFAULT_TIMEOUT_S = 300.0
+
+
+@dataclass(frozen=True)
+class Settings:
+    ollama_host: str = DEFAULT_OLLAMA_HOST
+    model: str = DEFAULT_MODEL
+    max_rounds: int = DEFAULT_MAX_ROUNDS
+    timeout_s: float = DEFAULT_TIMEOUT_S
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        return cls(
+            ollama_host=os.environ.get("OLLAMA_HOST", DEFAULT_OLLAMA_HOST).rstrip("/"),
+            model=os.environ.get("DESLOPIFY_MODEL", DEFAULT_MODEL),
+            max_rounds=int(os.environ.get("DESLOPIFY_MAX_ROUNDS", DEFAULT_MAX_ROUNDS)),
+            timeout_s=float(os.environ.get("DESLOPIFY_TIMEOUT_S", DEFAULT_TIMEOUT_S)),
+        )
