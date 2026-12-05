@@ -172,6 +172,14 @@ class ZeroGPTWeb:
     async def score(self, text: str) -> DetectorScore:
         if len(text) > self.max_chars:
             raise DetectorError(f"ZeroGPT's free page takes at most {self.max_chars} characters")
+        # The free page now and then never shows a result; a fresh page clears it.
+        for attempt in (1, 2):
+            score = await self._score_once(text, last=attempt == 2)
+            if score is not None:
+                return score
+        raise DetectorError("ZeroGPT gave no result twice (page changed, captcha, or rate limit?)")
+
+    async def _score_once(self, text: str, last: bool) -> DetectorScore | None:
         async with self.browser.page() as page:
             await _goto(page, self.url)
             box = page.locator("#textArea")
@@ -188,8 +196,15 @@ class ZeroGPTWeb:
                 except Exception:
                     flagged = []
                 score.detail["flagged"] = [f.strip() for f in flagged if f.strip()]
-        if score is None:
-            raise DetectorError("ZeroGPT gave no result (page changed, captcha, or rate limit?)")
+            elif last:
+                # Keep evidence of what the page showed when it gave nothing.
+                try:
+                    await page.screenshot(
+                        path=str(self.browser.profile_dir.parent / "zerogpt-fail.png"),
+                        full_page=True,
+                    )
+                except Exception:
+                    pass
         return score
 
 

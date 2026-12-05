@@ -82,7 +82,8 @@ _BANNED_WORDS = (
 NOTES_SYSTEM = (
     "Turn the text into terse notes for someone who will rewrite it. First line: what "
     "kind of text it is (email, blog post, cover letter, report...), who it is for, and "
-    "its purpose. Then bullet points with every fact, name, number, date, deadline, "
+    "its purpose, and its stance: does it propose, ask, decide, inform or apologise? "
+    "Then bullet points with every fact, name, number, date, deadline, "
     "request and opinion in it, in order. Copy any [bracketed placeholders] and any "
     "subject line or greeting/sign-off names exactly. No full sentences, no commentary."
 )
@@ -101,6 +102,9 @@ COMPOSE_SYSTEM = (
     f"- Never use these words: {_BANNED_WORDS}.\n"
     "- Sound a little informal and uneven. State opinions directly. Don't be overly "
     "polite, balanced or enthusiastic.\n"
+    "- Keep the same stance: a proposal stays a proposal, a request stays a request, a "
+    "suggestion is not turned into a decision. Don't invent experiences, anecdotes, "
+    "complaints or details that are not in the notes.\n"
     "- Keep every fact, number, name, date and request from the notes. Keep [bracketed "
     "placeholders] and the subject line's meaning exactly. Don't invent facts.\n"
     "- Match the text type and roughly the requested length.\n"
@@ -112,7 +116,8 @@ TARGET_SYSTEM = (
     "text plus the sentences in it that an AI detector flagged. Rephrase the flagged "
     "sentences completely: different structure, plainer and more specific wording, "
     "contractions; merge or split them if that sounds more natural. Leave unflagged "
-    "sentences mostly alone. Keep every fact, number, name and [placeholder]. "
+    "sentences mostly alone. Keep every fact, number, name and [placeholder], keep the "
+    "writer's stance (don't turn a proposal into a decision) and don't add new details. "
     f"Never use these words: {_BANNED_WORDS}. No em dashes or semicolons. "
     "Output only the rewritten paragraph."
 )
