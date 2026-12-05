@@ -37,6 +37,8 @@ class Settings:
     browser_path: str | None = None  # use an installed Chrome/Edge instead of Playwright's
     browser_channel: str | None = None  # or a Playwright channel such as "chrome" or "msedge"
     think: bool | None = False
+    engine: str = "rules"  # "rules" (no LLM), "llm", or "hybrid" (LLM rebuild, then rules)
+    intensity: float = 0.7
     timeout_s: float = DEFAULT_TIMEOUT_S
 
     @classmethod
@@ -57,5 +59,7 @@ class Settings:
             browser_path=os.environ.get("DESLOPIFY_BROWSER_PATH") or None,
             browser_channel=os.environ.get("DESLOPIFY_BROWSER_CHANNEL") or None,
             think=_tri(os.environ.get("DESLOPIFY_THINK", "false")),
+            engine=os.environ.get("DESLOPIFY_ENGINE", "rules").strip().lower() or "rules",
+            intensity=float(os.environ.get("DESLOPIFY_INTENSITY", 0.7)),
             timeout_s=float(os.environ.get("DESLOPIFY_TIMEOUT_S", DEFAULT_TIMEOUT_S)),
         )

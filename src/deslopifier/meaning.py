@@ -67,10 +67,14 @@ class MeaningCheck:
         if self.embedder is None:
             return CheckResult(True)
 
-        if self._original_vec is None or self._original_vec[0] != original:
-            (vec,) = await self.embedder.embed([original])
-            self._original_vec = (original, vec)
-        (cand_vec,) = await self.embedder.embed([candidate])
+        try:
+            if self._original_vec is None or self._original_vec[0] != original:
+                (vec,) = await self.embedder.embed([original])
+                self._original_vec = (original, vec)
+            (cand_vec,) = await self.embedder.embed([candidate])
+        except Exception as exc:  # embedding server unavailable: fall back to fact checks
+            self.embedder = None
+            return CheckResult(True, f"similarity skipped ({type(exc).__name__})")
         sim = cosine(self._original_vec[1], cand_vec)
         if sim < self.min_similarity:
             return CheckResult(False, f"meaning drifted (similarity {sim:.2f})", sim)

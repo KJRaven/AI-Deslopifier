@@ -9,6 +9,8 @@ For every sample it scores, once each:
   - for each model: recompose, recompose_hot (higher temperature), backtranslate
     (English -> German -> English), and scrub applied after recompose
 Model-based variants run model by model, so each model loads once.
+  - paraphrase variants: the rule-based paraphraser (no model) at several strengths,
+    with typos, and a second pass guided by ZeroGPT's flagged sentences
 Writes bench/exp/<sample>__<variant>.txt and bench/exp/results.json, and prints
 a table of ZeroGPT AI scores (lower is better) with meaning similarity.
 At the end it sends dyna-supreme a one-word request so it is loaded again.
@@ -19,6 +21,8 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import random
+import re
 import sys
 from pathlib import Path
 
@@ -29,7 +33,8 @@ from deslopifier.filters import RecomposeFilter, RoundContext  # noqa: E402
 from deslopifier.llm import OllamaClient, OllamaError  # noqa: E402
 from deslopifier.meaning import cosine  # noqa: E402
 from deslopifier.rules import strip_tells  # noqa: E402
-from deslopifier.scrub import scrub  # noqa: E402
+from deslopifier.paraphrase import Paraphraser  # noqa: E402
+from deslopifier.scrub import scrub, typos  # noqa: E402
 from deslopifier.server import build_detectors, get_browser  # noqa: E402
 
 HERE = Path(__file__).parent
@@ -57,7 +62,8 @@ async def backtranslate(llm: OllamaClient, text: str) -> str:
 async def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", nargs="*", default=DEFAULT_SAMPLES)
-    ap.add_argument("--models", nargs="*", default=DEFAULT_MODELS)
+    ap.add_argument("--models", nargs="*", default=DEFAULT_MODELS,
+                    help="pass --models with nothing after it to skip model variants")
     args = ap.parse_args()
     settings = Settings.from_env()
     OUT.mkdir(exist_ok=True)
@@ -73,7 +79,7 @@ async def main() -> int:
     results_path = OUT / "results.json"
 
     async def record(sample: str, variant: str, text: str) -> None:
-        (OUT / f"{sample}__{variant.replace('/', '_').replace(':', '_')}.txt").write_text(
+        (OUT / f"{sample}__{re.sub(r'[^A-Za-z0-9._+@-]+', '_', variant)}.txt").write_text(
             text, encoding="utf-8")
         try:
             score = (await zerogpt.score(text)).ai_probability
@@ -95,6 +101,22 @@ async def main() -> int:
             await record(s, "original", text)
             await record(s, "scrub", scrub(strip_tells(text), seed=1))
             await record(s, "scrub+typos", scrub(strip_tells(text), seed=1, with_typos=True))
+            # Rule-based paraphraser (no model) at several strengths.
+            for inten in (0.6, 1.0):
+                await record(s, f"paraphrase@{inten}",
+                             Paraphraser(seed=11, intensity=inten).rewrite(text))
+            await record(s, "paraphrase@1.0-noasides",
+                         Paraphraser(seed=11, intensity=1.0, asides=False).rewrite(text))
+            await record(s, "paraphrase@1.0+typos",
+                         typos(Paraphraser(seed=11, intensity=1.0).rewrite(text), random.Random(5)))
+            # Two passes, the second guided by what ZeroGPT flagged on the first.
+            first = Paraphraser(seed=12, intensity=1.0).rewrite(text)
+            try:
+                flagged = (await zerogpt.score(first)).detail.get("flagged", [])
+            except Exception:
+                flagged = []
+            await record(s, "paraphrase@1.0x2-flagged",
+                         Paraphraser(seed=13, intensity=0.8).rewrite(first, flagged))
         for model in args.models:
             print(f"model {model}", flush=True)
             llm = OllamaClient(model, settings.ollama_host, settings.timeout_s, think=False)
@@ -113,13 +135,15 @@ async def main() -> int:
             finally:
                 await llm.aclose()
     finally:
-        # Put the server back the way it was: dyna-supreme loaded.
-        back = OllamaClient("dyna-supreme", settings.ollama_host, settings.timeout_s, think=False)
-        try:
-            await back.complete("Reply with OK.", "ping", temperature=0)
-        except Exception as exc:
-            print(f"! could not reload dyna-supreme: {exc}")
-        await back.aclose()
+        if args.models:
+            # Put the server back the way it was: dyna-supreme loaded.
+            back = OllamaClient("dyna-supreme", settings.ollama_host, settings.timeout_s,
+                                think=False)
+            try:
+                await back.complete("Reply with OK.", "ping", temperature=0)
+            except Exception as exc:
+                print(f"! could not reload dyna-supreme: {exc}")
+            await back.aclose()
         await embedder.aclose()
         await get_browser(settings).aclose()
 

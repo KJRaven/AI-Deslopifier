@@ -9,6 +9,24 @@ testing and tuning on real samples.
 
 ## How it works
 
+There are three rewrite engines, picked with `DESLOPIFY_ENGINE`:
+
+- **`rules`** (default): no language model at all. A rule-based paraphraser
+  (`src/deslopifier/paraphrase/`) drops stock email and post sentences, swaps formal or
+  AI-favoured phrases from a phrase table, restructures sentences (clause order, passive
+  to active, splitting and merging), turns short bullet lists into prose, and adds
+  contractions and casual openers. Sentences ZeroGPT flagged in the last round get the
+  heaviest treatment. Works without Ollama; Ollama is only used, if reachable, for the
+  embedding part of the meaning check.
+- **`llm`**: the model-based chain described below.
+- **`hybrid`**: a model rebuilds the text from notes, then the rule-based paraphraser runs.
+
+In tests on ZeroGPT, model rewrites from five different local models all still scored
+~100% AI, while rule-based changes were the only thing that moved the score, which is
+why `rules` is the default.
+
+### The `llm` engine
+
 Each round runs the text through four filters:
 
 1. **Rules**: strips well-known AI tells with no model involved: em dashes, stock
@@ -93,6 +111,8 @@ Set these as environment variables (for Claude Code, pass them with
 
 | Variable | Default | What it does |
 | --- | --- | --- |
+| `DESLOPIFY_ENGINE` | `rules` | `rules` (no LLM), `llm`, or `hybrid`. |
+| `DESLOPIFY_INTENSITY` | `0.7` | How aggressively the rule-based paraphraser changes text (0 to 1). Flagged sentences always get 1. |
 | `DESLOPIFY_MODEL` | `llama3.1:8b` | Ollama model used for rewrites. Bigger models rewrite better but need more RAM. |
 | `DESLOPIFY_EMBED_MODEL` | `qwen3-embedding:4b` | Ollama embedding model for the meaning check. Set to empty to skip the similarity part. |
 | `DESLOPIFY_MIN_SIMILARITY` | `0.85` | How similar a rewrite must stay to the original (0 to 1). |

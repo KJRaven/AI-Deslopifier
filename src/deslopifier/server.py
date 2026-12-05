@@ -10,6 +10,7 @@ from .detectors.web import Browser, DetectorError, build_web_detectors
 from .filters import RecomposeFilter, RhythmFilter, RulesFilter, TargetedFilter
 from .llm import OllamaClient, OllamaError
 from .meaning import MeaningCheck
+from .paraphrase import ParaphraseFilter
 from .pipeline import Pipeline
 
 mcp = MCPServer(
@@ -45,10 +46,19 @@ def build_pipeline(
 ) -> Pipeline:
     # Rules first to remove obvious tells, then the model passes, then rules again
     # because models tend to put some tells right back.
-    # Round 1 rebuilds the text from notes; later rounds rewrite only what the
-    # detectors flagged (or rebuild again if no detector reports flags).
-    filters = [RulesFilter(), RecomposeFilter(llm), TargetedFilter(llm), RhythmFilter(llm),
-               RulesFilter()]
+    if settings.engine == "llm":
+        # Round 1 rebuilds the text from notes; later rounds rewrite only what the
+        # detectors flagged (or rebuild again if no detector reports flags).
+        filters = [RulesFilter(), RecomposeFilter(llm), TargetedFilter(llm), RhythmFilter(llm),
+                   RulesFilter()]
+    elif settings.engine == "hybrid":
+        filters = [RulesFilter(), RecomposeFilter(llm), ParaphraseFilter(intensity=settings.intensity)]
+    elif settings.engine == "rules":
+        # No language model: phrase tables, restructuring and register changes,
+        # working hardest on whatever the detector flagged last round.
+        filters = [ParaphraseFilter(intensity=settings.intensity)]
+    else:
+        raise ValueError(f"Unknown DESLOPIFY_ENGINE {settings.engine!r} (rules, llm or hybrid)")
     check = MeaningCheck(
         embedder=llm if settings.embed_model else None,
         min_similarity=settings.min_similarity,
