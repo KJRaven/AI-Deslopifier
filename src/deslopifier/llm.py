@@ -63,9 +63,27 @@ class OllamaClient:
     async def complete(
         self, system: str, prompt: str, *, temperature: float = 0.8, top_p: float | None = None
     ) -> str:
+        text, _ = await self.chat(system, prompt, temperature=temperature, top_p=top_p)
+        return text
+
+    async def chat(
+        self,
+        system: str,
+        prompt: str,
+        *,
+        temperature: float = 0.8,
+        top_p: float | None = None,
+        min_p: float | None = None,
+        logprobs: bool = False,
+    ) -> tuple[str, float | None]:
+        """Returns the reply and, with logprobs=True, the mean log-probability of
+        its tokens: how predictable the model found its own text (closer to 0 is
+        more predictable, which is what AI detectors look for)."""
         options: dict = {"temperature": temperature}
         if top_p is not None:
             options["top_p"] = top_p
+        if min_p is not None:
+            options["min_p"] = min_p
         payload = {
             "model": self.model,
             "stream": False,
@@ -75,6 +93,8 @@ class OllamaClient:
             ],
             "options": options,
         }
+        if logprobs:
+            payload["logprobs"] = True
         # num_ctx and keep_alive are left out on purpose, so the server's and
         # Modelfile's settings apply.
         if self.think is not None:
@@ -89,7 +109,12 @@ class OllamaClient:
                 data = await self._post("/api/chat", payload, self.model)
             else:
                 raise
-        return _strip_thinking(data["message"]["content"])
+        mean_lp = None
+        lps = [t.get("logprob") for t in (data.get("logprobs") or []) if isinstance(t, dict)]
+        lps = [x for x in lps if isinstance(x, (int, float))]
+        if lps:
+            mean_lp = sum(lps) / len(lps)
+        return _strip_thinking(data["message"]["content"]), mean_lp
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
         if not self.embed_model:

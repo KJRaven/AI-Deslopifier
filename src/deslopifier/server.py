@@ -11,6 +11,7 @@ from .filters import RecomposeFilter, RhythmFilter, RulesFilter, TargetedFilter
 from .llm import OllamaClient, OllamaError
 from .meaning import MeaningCheck
 from .paraphrase import ParaphraseFilter
+from .style import StyleFilter, load_examples
 from .pipeline import Pipeline
 
 mcp = MCPServer(
@@ -53,12 +54,19 @@ def build_pipeline(
                    RulesFilter()]
     elif settings.engine == "hybrid":
         filters = [RulesFilter(), RecomposeFilter(llm), ParaphraseFilter(intensity=settings.intensity)]
+    elif settings.engine == "style":
+        # Rewrite anchored on real human examples, keep the least predictable of
+        # several candidates, then a light rule-based pass for lexical variety.
+        filters = [RulesFilter(),
+                   StyleFilter(llm, load_examples(settings.style_examples),
+                               candidates=settings.candidates),
+                   ParaphraseFilter(intensity=0.5)]
     elif settings.engine == "rules":
         # No language model: phrase tables, restructuring and register changes,
         # working hardest on whatever the detector flagged last round.
         filters = [ParaphraseFilter(intensity=settings.intensity)]
     else:
-        raise ValueError(f"Unknown DESLOPIFY_ENGINE {settings.engine!r} (rules, llm or hybrid)")
+        raise ValueError(f"Unknown DESLOPIFY_ENGINE {settings.engine!r} (rules, style, llm or hybrid)")
     check = MeaningCheck(
         embedder=llm if settings.embed_model else None,
         min_similarity=settings.min_similarity,

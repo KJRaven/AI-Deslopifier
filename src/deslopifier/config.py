@@ -39,6 +39,8 @@ class Settings:
     think: bool | None = False
     engine: str = "rules"  # "rules" (no LLM), "llm", or "hybrid" (LLM rebuild, then rules)
     intensity: float = 0.7
+    style_examples: str | None = None  # folder of real human texts for the style engine
+    candidates: int = 4
     timeout_s: float = DEFAULT_TIMEOUT_S
 
     @classmethod
@@ -61,5 +63,7 @@ class Settings:
             think=_tri(os.environ.get("DESLOPIFY_THINK", "false")),
             engine=os.environ.get("DESLOPIFY_ENGINE", "rules").strip().lower() or "rules",
             intensity=float(os.environ.get("DESLOPIFY_INTENSITY", 0.7)),
+            style_examples=os.environ.get("DESLOPIFY_STYLE_EXAMPLES") or None,
+            candidates=int(os.environ.get("DESLOPIFY_CANDIDATES", 4)),
             timeout_s=float(os.environ.get("DESLOPIFY_TIMEOUT_S", DEFAULT_TIMEOUT_S)),
         )

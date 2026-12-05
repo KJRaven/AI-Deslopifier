@@ -18,6 +18,10 @@ There are three rewrite engines, picked with `DESLOPIFY_ENGINE`:
   contractions and casual openers. Sentences ZeroGPT flagged in the last round get the
   heaviest treatment. Works without Ollama; Ollama is only used, if reachable, for the
   embedding part of the meaning check.
+- **`style`**: a local model rewrites the text using a few real human messages as
+  style examples (folder in `DESLOPIFY_STYLE_EXAMPLES`), samples several candidates at
+  high temperature with `min_p`, keeps the one it found least predictable (lowest
+  mean token log-probability), then applies a light rule-based pass.
 - **`llm`**: the model-based chain described below.
 - **`hybrid`**: a model rebuilds the text from notes, then the rule-based paraphraser runs.
 
@@ -111,8 +115,10 @@ Set these as environment variables (for Claude Code, pass them with
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `DESLOPIFY_ENGINE` | `rules` | `rules` (no LLM), `llm`, or `hybrid`. |
+| `DESLOPIFY_ENGINE` | `rules` | `rules` (no LLM), `style`, `llm`, or `hybrid`. |
 | `DESLOPIFY_INTENSITY` | `0.7` | How aggressively the rule-based paraphraser changes text (0 to 1). Flagged sentences always get 1. |
+| `DESLOPIFY_STYLE_EXAMPLES` | `~/.deslopifier/style-examples` | Folder of real human-written `.txt` messages used as style examples by the `style` engine. |
+| `DESLOPIFY_CANDIDATES` | `4` | Candidates the `style` engine samples per rewrite. |
 | `DESLOPIFY_MODEL` | `llama3.1:8b` | Ollama model used for rewrites. Bigger models rewrite better but need more RAM. |
 | `DESLOPIFY_EMBED_MODEL` | `qwen3-embedding:4b` | Ollama embedding model for the meaning check. Set to empty to skip the similarity part. |
 | `DESLOPIFY_MIN_SIMILARITY` | `0.85` | How similar a rewrite must stay to the original (0 to 1). |

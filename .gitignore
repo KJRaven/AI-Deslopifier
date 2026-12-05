@@ -8,3 +8,4 @@ bench/out/
 bench/exp/
 bench/control/
 bench/control-results.json
+bench/style/
