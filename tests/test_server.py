@@ -53,3 +53,34 @@ async def test_unreachable_ollama_reports_reason(monkeypatch):
 
     with pytest.raises(ToolError, match="ollama serve"):
         await server.deslopify("Some AI text.")
+
+
+async def test_detector_loop_through_tool(monkeypatch):
+    from deslopifier.detectors import DetectorScore
+
+    monkeypatch.setenv("DESLOPIFY_DETECTORS", "zerogpt")
+    monkeypatch.setenv("DESLOPIFY_EMBED_MODEL", "")
+    monkeypatch.setenv("DESLOPIFY_MAX_ROUNDS", "4")
+    replies = iter(["A person wrote this one, I think.", "A person wrote this, honestly.",
+                    "Some person wrote this, honestly.", "Some person wrote this one."] * 4)
+    real_init = server.OllamaClient.__init__
+
+    def init(self, model, host, timeout_s, embed_model=None):
+        handler = lambda r: httpx.Response(200, json={"message": {"content": next(replies)}})
+        real_init(self, model, host, timeout_s, transport=httpx.MockTransport(handler),
+                  embed_model=embed_model)
+
+    class Fake:
+        name = "zerogpt"
+        calls = 0
+
+        async def score(self, text):
+            Fake.calls += 1
+            return DetectorScore("zerogpt", 0.9 if Fake.calls < 3 else 0.05)
+
+    monkeypatch.setattr(server.OllamaClient, "__init__", init)
+    monkeypatch.setattr(server, "build_detectors", lambda s: [Fake()])
+    out = await server.deslopify("Some text that a bot wrote, clearly.")
+    assert out["passed"] is True
+    assert out["rounds"] == 2  # input scored, round 1 failed, round 2 passed
+    assert len(out["scores"]) == 3
