@@ -46,7 +46,7 @@ sentence length varies) before and after.
 
    ```sh
    ollama pull llama3.1:8b
-   ollama pull nomic-embed-text
+   ollama pull qwen3-embedding:4b
    ```
 
 2. Install the tool (Python 3.11+) and the browser used for detector checks:
@@ -75,14 +75,26 @@ deslopifier check essay.txt          # just score it
 
 ## Configuration
 
+Example for a shared Ollama server on the LAN, using a model that is already loaded
+there so no slow reload is needed:
+
+```sh
+claude mcp add deslopifier \
+  -e OLLAMA_HOST=http://192.168.1.200:11434 \
+  -e DESLOPIFY_MODEL=dyna-supreme \
+  -e DESLOPIFY_EMBED_MODEL=qwen3-embedding:4b \
+  -- deslopifier-mcp
+```
+
 Set these as environment variables (for Claude Code, pass them with
 `claude mcp add deslopifier -e DESLOPIFY_MODEL=qwen3:14b -- deslopifier-mcp`).
 
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `DESLOPIFY_MODEL` | `llama3.1:8b` | Ollama model used for rewrites. Bigger models rewrite better but need more RAM. |
-| `DESLOPIFY_EMBED_MODEL` | `nomic-embed-text` | Ollama embedding model for the meaning check. Set to empty to skip the similarity part. |
+| `DESLOPIFY_EMBED_MODEL` | `qwen3-embedding:4b` | Ollama embedding model for the meaning check. Set to empty to skip the similarity part. |
 | `DESLOPIFY_MIN_SIMILARITY` | `0.85` | How similar a rewrite must stay to the original (0 to 1). |
+| `DESLOPIFY_THINK` | `false` | Ask thinking models (Qwen 3.x, DeepSeek R1) not to think, which is faster. `auto` leaves it to the model. |
 | `OLLAMA_HOST` | `http://localhost:11434` | Where Ollama is running. |
 | `DESLOPIFY_MAX_ROUNDS` | `5` | Most rounds before giving up and returning the best one. |
 | `DESLOPIFY_DETECTORS` | `zerogpt,gptzero` | Which detector sites to check. Empty turns the loop off. |

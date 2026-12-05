@@ -19,6 +19,13 @@ class OllamaError(RuntimeError):
     pass
 
 
+def _strip_thinking(text: str) -> str:
+    """Drop a <think>...</think> block if a model puts its reasoning in the reply."""
+    import re
+
+    return re.sub(r"(?s)^\s*<think>.*?</think>\s*", "", text).strip()
+
+
 class OllamaClient:
     """Talks to Ollama's /api/chat and /api/embed endpoints (non-streaming)."""
 
@@ -29,9 +36,13 @@ class OllamaClient:
         timeout_s: float = 300.0,
         transport: httpx.AsyncBaseTransport | None = None,
         embed_model: str | None = None,
+        think: bool | None = False,
     ) -> None:
         self.model = model
         self.embed_model = embed_model
+        # Thinking models (Qwen 3.x, DeepSeek R1) are slower and gain nothing on a
+        # rewrite, so ask them not to think. None leaves it to the model.
+        self.think = think
         self._client = httpx.AsyncClient(base_url=host, timeout=timeout_s, transport=transport)
 
     async def _post(self, path: str, payload: dict, model: str) -> dict:
@@ -57,8 +68,21 @@ class OllamaClient:
             ],
             "options": {"temperature": temperature},
         }
-        data = await self._post("/api/chat", payload, self.model)
-        return data["message"]["content"].strip()
+        # num_ctx and keep_alive are left out on purpose, so the server's and
+        # Modelfile's settings apply.
+        if self.think is not None:
+            payload["think"] = self.think
+        try:
+            data = await self._post("/api/chat", payload, self.model)
+        except OllamaError as exc:
+            if "think" in payload and "think" in str(exc).lower():
+                # Model has no thinking switch; remember that and retry without it.
+                self.think = None
+                payload.pop("think")
+                data = await self._post("/api/chat", payload, self.model)
+            else:
+                raise
+        return _strip_thinking(data["message"]["content"])
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
         if not self.embed_model:

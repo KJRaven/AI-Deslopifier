@@ -59,7 +59,8 @@ async def run_deslopify(text: str, settings: Settings, rounds: int | None, check
         rounds = settings.max_rounds if detectors else 1
     rounds = max(1, min(rounds, settings.max_rounds))
     llm = OllamaClient(
-        settings.model, settings.ollama_host, settings.timeout_s, embed_model=settings.embed_model
+        settings.model, settings.ollama_host, settings.timeout_s,
+        embed_model=settings.embed_model, think=settings.think,
     )
     try:
         result = await build_pipeline(llm, settings, rounds, detectors).run(text)

@@ -25,9 +25,9 @@ async def test_deslopify_tool_end_to_end(monkeypatch):
             return httpx.Response(200, json={"embeddings": [[1.0, 0.0]]})
         return httpx.Response(200, json={"message": {"content": "Some text from a person."}})
 
-    def init(self, model, host, timeout_s, embed_model=None):
+    def init(self, model, host, timeout_s, embed_model=None, think=False):
         real_init(self, model, host, timeout_s, transport=httpx.MockTransport(handler),
-                  embed_model=embed_model)
+                  embed_model=embed_model, think=think)
 
     monkeypatch.setattr(server.OllamaClient, "__init__", init)
     out = await server.deslopify("Some text that a bot wrote.", rounds=5)
@@ -65,10 +65,10 @@ async def test_detector_loop_through_tool(monkeypatch):
                     "Some person wrote this, honestly.", "Some person wrote this one."] * 4)
     real_init = server.OllamaClient.__init__
 
-    def init(self, model, host, timeout_s, embed_model=None):
+    def init(self, model, host, timeout_s, embed_model=None, think=False):
         handler = lambda r: httpx.Response(200, json={"message": {"content": next(replies)}})
         real_init(self, model, host, timeout_s, transport=httpx.MockTransport(handler),
-                  embed_model=embed_model)
+                  embed_model=embed_model, think=think)
 
     class Fake:
         name = "zerogpt"
