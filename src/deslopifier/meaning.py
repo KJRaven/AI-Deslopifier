@@ -59,6 +59,7 @@ class MeaningCheck:
         names = proper_nouns(original)
         if names:
             cand_lower = candidate.lower()
+            # Substring match, so "Monday" is kept by "Monday's" and vice versa.
             kept = {n for n in names if n.lower() in cand_lower}
             if len(kept) / len(names) < self.min_name_recall:
                 lost = ", ".join(sorted(names - kept)[:5])

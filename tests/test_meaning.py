@@ -67,3 +67,8 @@ def test_names_skip_headings_hashtags_placeholders_and_line_starts():
          "Thanks for the [mention 1-2 skills] help.\n\n#CareerGrowth #NewRole")
     assert proper_nouns(t) == {"Alice", "Chen", "Boston", "Slack"}
     assert numbers(t) == set()
+
+
+def test_contractions_and_possessives_not_names():
+    t = "We met. By then I've seen Monday's rush and Tuesday's follow-ups with Alice."
+    assert proper_nouns(t) == {"Monday", "Tuesday", "Alice"}

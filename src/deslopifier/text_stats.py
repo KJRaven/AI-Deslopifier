@@ -69,6 +69,9 @@ def proper_nouns(text: str) -> set[str]:
     for sentence in split_sentences(body):
         words = _WORD.findall(sentence)
         for w in words[1:]:
+            if re.search(r"'(?:ve|re|ll|d|m|t)$", w, re.IGNORECASE):
+                continue  # contractions like "I've" are not names
+            w = re.sub(r"'s$", "", w)  # "Monday's" -> "Monday"
             if w in line_starts and sentence.find(w) == sentence.find(words[0]):
                 continue
             is_name = (w[0].isupper() and not w.isupper()) or (w.isupper() and len(w) > 1)
