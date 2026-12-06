@@ -11,6 +11,7 @@ from .filters import RecomposeFilter, RhythmFilter, RulesFilter, TargetedFilter
 from .llm import OllamaClient, OllamaError
 from .meaning import MeaningCheck
 from .paraphrase import ParaphraseFilter
+from .restructure import ExtractFilter, RestructureFilter
 from .style import StyleFilter, load_examples
 from .pipeline import Pipeline
 
@@ -42,6 +43,9 @@ def build_detectors(settings: Settings) -> list:
     return build_web_detectors(list(settings.detectors), get_browser(settings))
 
 
+RESTRUCTURING_ENGINES = ("restructure", "extract")
+
+
 def build_pipeline(
     llm: OllamaClient, settings: Settings, rounds: int = 1, detectors: list | None = None
 ) -> Pipeline:
@@ -65,12 +69,32 @@ def build_pipeline(
         # No language model: phrase tables, restructuring and register changes,
         # working hardest on whatever the detector flagged last round.
         filters = [ParaphraseFilter(intensity=settings.intensity)]
+    elif settings.engine == "restructure":
+        # Says less on purpose: the main point and the strongest specifics, written
+        # fresh as a short message, then a light rule-based pass.
+        filters = [RulesFilter(),
+                   RestructureFilter(llm, load_examples(settings.style_examples),
+                                     candidates=settings.candidates),
+                   ParaphraseFilter(intensity=0.5)]
+    elif settings.engine == "extract":
+        # Says less on purpose, no model: keep the sentences that carry the point.
+        filters = [ExtractFilter(), ParaphraseFilter(intensity=settings.intensity)]
     else:
-        raise ValueError(f"Unknown DESLOPIFY_ENGINE {settings.engine!r} (rules, style, llm or hybrid)")
-    check = MeaningCheck(
-        embedder=llm if settings.embed_model else None,
-        min_similarity=settings.min_similarity,
-    )
+        raise ValueError(f"Unknown DESLOPIFY_ENGINE {settings.engine!r} "
+                         "(rules, extract, restructure, style, llm or hybrid)")
+    if settings.engine in RESTRUCTURING_ENGINES:
+        # Dropping weaker points is the goal here, so only guard against losing the
+        # topic altogether: big length changes are fine, most facts must survive.
+        check = MeaningCheck(
+            embedder=llm if settings.embed_model else None,
+            min_similarity=min(settings.min_similarity, 0.7),
+            min_name_recall=0.5, min_number_recall=0.5, max_length_change=None,
+        )
+    else:
+        check = MeaningCheck(
+            embedder=llm if settings.embed_model else None,
+            min_similarity=settings.min_similarity,
+        )
     return Pipeline(
         filters, rounds=rounds, meaning_check=check,
         detectors=detectors, threshold=settings.threshold,

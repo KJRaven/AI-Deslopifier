@@ -37,7 +37,7 @@ class Settings:
     browser_path: str | None = None  # use an installed Chrome/Edge instead of Playwright's
     browser_channel: str | None = None  # or a Playwright channel such as "chrome" or "msedge"
     think: bool | None = False
-    engine: str = "rules"  # "rules" (no LLM), "llm", or "hybrid" (LLM rebuild, then rules)
+    engine: str = "rules"  # rules, extract, restructure, style, llm or hybrid (see README)
     intensity: float = 0.7
     style_examples: str | None = None  # folder of real human texts for the style engine
     candidates: int = 4

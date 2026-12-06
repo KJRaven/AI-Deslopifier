@@ -9,7 +9,7 @@ testing and tuning on real samples.
 
 ## How it works
 
-There are three rewrite engines, picked with `DESLOPIFY_ENGINE`:
+These rewrite engines are picked with `DESLOPIFY_ENGINE`:
 
 - **`rules`** (default): no language model at all. A rule-based paraphraser
   (`src/deslopifier/paraphrase/`) drops stock email and post sentences, swaps formal or
@@ -22,6 +22,15 @@ There are three rewrite engines, picked with `DESLOPIFY_ENGINE`:
   style examples (folder in `DESLOPIFY_STYLE_EXAMPLES`), samples several candidates at
   high temperature with `min_p`, keeps the one it found least predictable (lowest
   mean token log-probability), then applies a light rule-based pass.
+- **`extract`** and **`restructure`** say less on purpose. Every meaning-preserving
+  rewrite kept the draft's point-by-point case, which is what ZeroGPT seems to flag, so
+  these keep only the main point and the strongest specifics and fold them into one or
+  two loose paragraphs (up to four for long posts). `extract` does it without a model,
+  by keeping the sentences that carry the ask, numbers, dates and names, then runs the
+  rule-based paraphraser. `restructure` has a local model write notes on the main point,
+  then write a short fresh message from them in the style of real human examples,
+  keeping the least predictable of several candidates. Their meaning check allows big
+  length changes and some dropped facts. Use them only when a shorter text is fine.
 - **`llm`**: the model-based chain described below.
 - **`hybrid`**: a model rebuilds the text from notes, then the rule-based paraphraser runs.
 
@@ -115,10 +124,10 @@ Set these as environment variables (for Claude Code, pass them with
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `DESLOPIFY_ENGINE` | `rules` | `rules` (no LLM), `style`, `llm`, or `hybrid`. |
+| `DESLOPIFY_ENGINE` | `rules` | `rules` (no LLM), `extract` (no LLM, shortens), `restructure` (shortens), `style`, `llm`, or `hybrid`. |
 | `DESLOPIFY_INTENSITY` | `0.7` | How aggressively the rule-based paraphraser changes text (0 to 1). Flagged sentences always get 1. |
-| `DESLOPIFY_STYLE_EXAMPLES` | `~/.deslopifier/style-examples` | Folder of real human-written `.txt` messages used as style examples by the `style` engine. |
-| `DESLOPIFY_CANDIDATES` | `4` | Candidates the `style` engine samples per rewrite. |
+| `DESLOPIFY_STYLE_EXAMPLES` | `~/.deslopifier/style-examples` | Folder of real human-written `.txt` messages used as style examples by the `style` and `restructure` engines. |
+| `DESLOPIFY_CANDIDATES` | `4` | Candidates the `style` and `restructure` engines sample per rewrite. |
 | `DESLOPIFY_MODEL` | `llama3.1:8b` | Ollama model used for rewrites. Bigger models rewrite better but need more RAM. |
 | `DESLOPIFY_EMBED_MODEL` | `qwen3-embedding:4b` | Ollama embedding model for the meaning check. Set to empty to skip the similarity part. |
 | `DESLOPIFY_MIN_SIMILARITY` | `0.85` | How similar a rewrite must stay to the original (0 to 1). |
