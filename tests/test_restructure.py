@@ -87,3 +87,12 @@ async def test_relaxed_meaning_check_allows_shorter_text():
     assert not (await strict.check(EMAIL, short)).ok or len(short.split()) > 0.6 * len(EMAIL.split())
     assert (await relaxed.check(EMAIL, short)).ok
     assert not (await relaxed.check(EMAIL, "Hi.")).ok
+
+
+def test_extract_drops_unmarked_title_lines():
+    text = ("The Remote Work Revolution: Pros and Cons for Small Businesses\n\n"
+            "Remote work saves 40 minutes a day. Offices cost money.\n\n"
+            "The Advantages of Remote Work\n\nA team of 10 can save $3,000 a month on rent.")
+    out = extract_core(text, keep_ratio=1.0)
+    assert "Revolution" not in out and "Advantages of" not in out
+    assert "40 minutes" in out and "$3,000" in out

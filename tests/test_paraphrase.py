@@ -84,3 +84,22 @@ def test_numbers_survive_heavy_rewrite():
     for seed in range(10):
         out = Paraphraser(seed=seed, intensity=1.0).rewrite(text)
         assert numbers(text) <= numbers(out), out
+
+
+def test_moved_clause_lowercases_common_words():
+    from deslopifier.paraphrase import syntax
+    syntax.LOWER_WORDS.set(frozenset({"communication"}))
+    assert syntax.front_clause("Communication can become more complex when team members are "
+                               "dispersed.") == ["When team members are dispersed, communication "
+                                                 "can become more complex."]
+
+
+async def test_fresh_filter_rewrites_its_first_input_each_round():
+    from deslopifier.filters import RoundContext
+    from deslopifier.paraphrase import ParaphraseFilter
+    f = ParaphraseFilter(intensity=0.9, fresh=True)
+    src = ("Furthermore, it is important to note that the meeting will be moved. "
+           "We utilize the new room because it is larger and it has a projector.")
+    a = await f.apply(src, RoundContext(1))
+    b = await f.apply(a + " EXTRA", RoundContext(2))
+    assert "EXTRA" not in b

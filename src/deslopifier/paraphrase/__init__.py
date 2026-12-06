@@ -137,6 +137,7 @@ class Paraphraser:
         rng = random.Random(self.seed)
         flagged_norm = [re.sub(r"\s+", " ", f).strip().lower() for f in (flagged or [])]
         text = strip_tells(inline_lists(text))
+        syntax.LOWER_WORDS.set(frozenset(re.findall(r"\b[a-z][a-z'-]+\b", text)))
         paragraphs = re.split(r"\n\s*\n", text)
         total_sentences = sum(len(split_sentences(p)) for p in paragraphs)
         out_paras = []
@@ -229,16 +230,29 @@ class ParaphraseFilter:
     uses_model = True  # i.e. "run the meaning check on my output"
     uses_context = True
 
-    def __init__(self, seed: int = 0, intensity: float = 0.6, asides: bool = False) -> None:
+    def __init__(self, seed: int = 0, intensity: float = 0.6, asides: bool = False,
+                 fresh: bool = False) -> None:
         self.seed = seed
         self.intensity = intensity
         self.asides = asides
+        # fresh=True: every round rewrites the text this filter first saw, with a new
+        # seed, instead of rewriting the last round's output. With a detector loop this
+        # turns rounds into independent tries, which suits ZeroGPT's all-or-nothing
+        # verdicts on long texts better than piling changes on top of each other.
+        self.fresh = fresh
+        self._source: str | None = None
 
     async def apply(self, text: str, ctx=None) -> str:
+        if self.fresh:
+            if self._source is None:
+                self._source = text
+            text = self._source
         r = ctx.round if ctx is not None else 1
         flagged = ctx.flagged if ctx is not None else []
         # New seed every round and every retry, so retries try different wording.
         self.seed += 1
         para = Paraphraser(seed=self.seed * 7919 + r,
-                           intensity=min(1.0, self.intensity + 0.1 * (r - 1)), asides=self.asides)
+                           intensity=(self.intensity if self.fresh
+                                      else min(1.0, self.intensity + 0.1 * (r - 1))),
+                           asides=self.asides)
         return para.rewrite(text, flagged)

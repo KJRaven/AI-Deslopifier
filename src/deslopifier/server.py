@@ -78,7 +78,8 @@ def build_pipeline(
                    ParaphraseFilter(intensity=0.5)]
     elif settings.engine == "extract":
         # Says less on purpose, no model: keep the sentences that carry the point.
-        filters = [ExtractFilter(), ParaphraseFilter(intensity=settings.intensity)]
+        # Each round is a fresh paraphrase of the same cut-down text (see ParaphraseFilter).
+        filters = [ExtractFilter(), ParaphraseFilter(intensity=settings.intensity, fresh=True)]
     else:
         raise ValueError(f"Unknown DESLOPIFY_ENGINE {settings.engine!r} "
                          "(rules, extract, restructure, style, llm or hybrid)")

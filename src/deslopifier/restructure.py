@@ -78,7 +78,7 @@ def extract_core(text: str, keep_ratio: float = 0.4, max_paragraphs: int = 2,
     """
     text = strip_tells(inline_lists(text))
     lines = [l.strip() for l in text.splitlines() if l.strip()]
-    prose_idx = [i for i, l in enumerate(lines) if not _is_structural(l)]
+    prose_idx = [i for i, l in enumerate(lines) if not _is_structural(l) and not _is_heading(l)]
     if not prose_idx:
         return text.strip()
     first, last = prose_idx[0], prose_idx[-1]
@@ -108,6 +108,13 @@ def extract_core(text: str, keep_ratio: float = 0.4, max_paragraphs: int = 2,
     if tail:
         parts.append("\n".join(tail))
     return "\n\n".join(p for p in parts if p.strip())
+
+
+def _is_heading(line: str) -> bool:
+    """Title-like lines ("The Advantages of Remote Work") that would otherwise be run
+    into the prose: short and with no sentence-ending punctuation."""
+    s = line.strip().strip("*_")
+    return len(s.split()) <= 14 and not s.endswith((".", "!", "?", '"', "'", ")", ","))
 
 
 def _looks_like_header(line: str) -> bool:

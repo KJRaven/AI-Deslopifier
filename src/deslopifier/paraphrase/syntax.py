@@ -7,6 +7,7 @@ purpose: a transform that only fires on clean matches can't mangle a sentence.
 
 from __future__ import annotations
 
+import contextvars
 import random
 import re
 
@@ -29,6 +30,12 @@ def _cap(s: str) -> str:
     return s[:1].upper() + s[1:] if s else s
 
 
+# Words seen in lowercase somewhere in the text being rewritten (set by the
+# Paraphraser). A capitalised word that also appears in lowercase is not a name.
+LOWER_WORDS: contextvars.ContextVar[frozenset[str]] = contextvars.ContextVar(
+    "LOWER_WORDS", default=frozenset())
+
+
 def _decap(s: str) -> str:
     # Keep "I", acronyms and names (heuristic: a second capital or a single-letter word).
     first = s.split(" ", 1)[0]
@@ -37,6 +44,8 @@ def _decap(s: str) -> str:
     if first in {"The", "This", "That", "These", "Those", "A", "An", "It", "We", "You",
                  "They", "He", "She", "Our", "Your", "Their", "My", "Its", "There", "Most",
                  "Some", "Many", "All", "Every", "Each", "Everyone", "Nobody", "People"}:
+        return s[:1].lower() + s[1:]
+    if first.lower() in LOWER_WORDS.get():
         return s[:1].lower() + s[1:]
     return s  # might be a name: leave it
 
