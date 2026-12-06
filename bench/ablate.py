@@ -61,7 +61,7 @@ async def main() -> int:
     results: dict = {}
 
     async def record(name, variant, text):
-        (OUT / f"{name}__{variant}.txt").write_text(text, encoding="utf-8")
+        (OUT / f"{name.replace('/', '__')}__{variant}.txt").write_text(text, encoding="utf-8")
         try:
             score = (await zerogpt.score(text)).ai_probability
         except Exception as exc:
