@@ -54,7 +54,8 @@ DATASET = "corbt/enron-emails"
 
 _BAD = re.compile(r"(@|https?://|www\.|-{3,}|={3,}|_{3,}|\*{3,}|^>|Original Message|"
                   r"Forwarded by|\bcc:|\bSubject:|\bFrom:|\bTo:|\bSent:|\d{1,2}/\d{1,2}/\d{2,4}|"
-                  r"\b(?:AM|PM)\b|\.(?:doc|xls|pdf)\b|Enron|ECT|HOU|ENA|EES)", re.IGNORECASE)
+                  r"\.(?:doc|xls|pdf)\b|Enron)", re.IGNORECASE)
+_BAD_CASED = re.compile(r"\b(?:AM|PM|ECT|HOU|ENA|EES|EOL)\b")
 
 
 def _body_field(row: dict) -> str:
@@ -85,7 +86,7 @@ def clean_sentences(body: str) -> list[str]:
     for s in split_sentences(" ".join(lines)):
         s = re.sub(r"\s+", " ", s).strip()
         n = len(s.split())
-        if (6 <= n <= 30 and not _BAD.search(s) and s[:1].isupper() and s[-1:] in ".?!"
+        if (6 <= n <= 30 and not _BAD.search(s) and not _BAD_CASED.search(s) and s[:1].isupper() and s[-1:] in ".?!"
                 and not _has_names(s)):
             out.append(s)
     return out
