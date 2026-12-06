@@ -29,8 +29,11 @@ async def browser(tmp_path):
 async def test_zerogpt_flow(browser):
     det = ZeroGPTWeb(browser, timeout_s=10)
     det.url = (FIX / "zerogpt.html").as_uri()
-    assert (await det.score(AI_TEXT)).ai_probability == 1.0
+    ai = await det.score(AI_TEXT)
+    assert ai.ai_probability == 1.0
+    assert ai.detail["flagged"] == [AI_TEXT.split(". ")[0] + "."]
     human = await det.score(HUMAN_TEXT)
+    assert human.detail["flagged"] == []
     assert human.ai_probability == pytest.approx(0.035)
     assert human.detail["label"] == "Human written"
 

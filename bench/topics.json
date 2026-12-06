@@ -1,0 +1,12 @@
+[
+  {"id": "email-meeting-move", "prompt": "Write a 300-word email to your team proposing to move the weekly meeting from Monday to Wednesday, explaining why."},
+  {"id": "email-client-delay", "prompt": "Write a 350-word email to a client explaining that their website project will be two weeks late and what you're doing about it."},
+  {"id": "email-reference", "prompt": "Write a 300-word email asking a former manager to be a reference for a job application."},
+  {"id": "blog-remote-work", "prompt": "Write a 900-word blog post about the pros and cons of remote work for small businesses."},
+  {"id": "blog-home-garden", "prompt": "Write a 1000-word blog post giving beginners advice on starting a vegetable garden."},
+  {"id": "cover-letter", "prompt": "Write a 450-word cover letter for a junior data analyst position at a logistics company."},
+  {"id": "report-quarterly", "prompt": "Write an 800-word internal report summarizing a fictional company's Q3 sales results, with numbers, and recommendations for Q4."},
+  {"id": "review-laptop", "prompt": "Write a 700-word review of a mid-range laptop you have used for six months."},
+  {"id": "essay-social-media", "prompt": "Write a 1000-word essay on how social media has changed the way people get news."},
+  {"id": "linkedin-post", "prompt": "Write a 250-word LinkedIn post announcing that you have started a new job as a project manager."}
+]

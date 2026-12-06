@@ -36,12 +36,14 @@ class MeaningCheck:
         embedder: Embedder | None = None,
         min_similarity: float = 0.85,
         min_name_recall: float = 0.8,
-        max_length_change: float = 0.4,
+        max_length_change: float | None = 0.4,
+        min_number_recall: float = 1.0,
     ) -> None:
         self.embedder = embedder
         self.min_similarity = min_similarity
         self.min_name_recall = min_name_recall
         self.max_length_change = max_length_change
+        self.min_number_recall = min_number_recall
         self._original_vec: tuple[str, list[float]] | None = None
 
     async def check(self, original: str, candidate: str) -> CheckResult:
@@ -49,16 +51,18 @@ class MeaningCheck:
             return CheckResult(False, "empty output")
 
         ow, cw = len(original.split()), len(candidate.split())
-        if ow and abs(cw - ow) / ow > self.max_length_change:
+        if ow and self.max_length_change is not None and abs(cw - ow) / ow > self.max_length_change:
             return CheckResult(False, f"length changed too much ({ow} -> {cw} words)")
 
-        missing_nums = numbers(original) - numbers(candidate)
-        if missing_nums:
+        want = numbers(original)
+        missing_nums = want - numbers(candidate)
+        if want and len(want - missing_nums) / len(want) < self.min_number_recall:
             return CheckResult(False, f"numbers dropped: {', '.join(sorted(missing_nums))}")
 
         names = proper_nouns(original)
         if names:
             cand_lower = candidate.lower()
+            # Substring match, so "Monday" is kept by "Monday's" and vice versa.
             kept = {n for n in names if n.lower() in cand_lower}
             if len(kept) / len(names) < self.min_name_recall:
                 lost = ", ".join(sorted(names - kept)[:5])
@@ -67,10 +71,14 @@ class MeaningCheck:
         if self.embedder is None:
             return CheckResult(True)
 
-        if self._original_vec is None or self._original_vec[0] != original:
-            (vec,) = await self.embedder.embed([original])
-            self._original_vec = (original, vec)
-        (cand_vec,) = await self.embedder.embed([candidate])
+        try:
+            if self._original_vec is None or self._original_vec[0] != original:
+                (vec,) = await self.embedder.embed([original])
+                self._original_vec = (original, vec)
+            (cand_vec,) = await self.embedder.embed([candidate])
+        except Exception as exc:  # embedding server unavailable: fall back to fact checks
+            self.embedder = None
+            return CheckResult(True, f"similarity skipped ({type(exc).__name__})")
         sim = cosine(self._original_vec[1], cand_vec)
         if sim < self.min_similarity:
             return CheckResult(False, f"meaning drifted (similarity {sim:.2f})", sim)

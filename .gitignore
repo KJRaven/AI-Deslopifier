@@ -4,3 +4,15 @@ __pycache__/
 .pytest_cache/
 dist/
 *.egg-info/
+bench/out/
+bench/exp/
+bench/control/
+bench/control-results.json
+bench/style/
+bench/restructure/
+bench/search/
+bench/ablate/
+bench/screen/
+bench/mosaic/
+bench/corpus/
+bench/base/

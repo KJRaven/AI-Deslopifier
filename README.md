@@ -9,6 +9,37 @@ testing and tuning on real samples.
 
 ## How it works
 
+These rewrite engines are picked with `DESLOPIFY_ENGINE`:
+
+- **`rules`** (default): no language model at all. A rule-based paraphraser
+  (`src/deslopifier/paraphrase/`) drops stock email and post sentences, swaps formal or
+  AI-favoured phrases from a phrase table, restructures sentences (clause order, passive
+  to active, splitting and merging), turns short bullet lists into prose, and adds
+  contractions and casual openers. Sentences ZeroGPT flagged in the last round get the
+  heaviest treatment. Works without Ollama; Ollama is only used, if reachable, for the
+  embedding part of the meaning check.
+- **`style`**: a local model rewrites the text using a few real human messages as
+  style examples (folder in `DESLOPIFY_STYLE_EXAMPLES`), samples several candidates at
+  high temperature with `min_p`, keeps the one it found least predictable (lowest
+  mean token log-probability), then applies a light rule-based pass.
+- **`extract`** and **`restructure`** say less on purpose. Every meaning-preserving
+  rewrite kept the draft's point-by-point case, which is what ZeroGPT seems to flag, so
+  these keep only the main point and the strongest specifics and fold them into one or
+  two loose paragraphs (up to four for long posts). `extract` does it without a model,
+  by keeping the sentences that carry the ask, numbers, dates and names, then runs the
+  rule-based paraphraser. `restructure` has a local model write notes on the main point,
+  then write a short fresh message from them in the style of real human examples,
+  keeping the least predictable of several candidates. Their meaning check allows big
+  length changes and some dropped facts. Use them only when a shorter text is fine.
+- **`llm`**: the model-based chain described below.
+- **`hybrid`**: a model rebuilds the text from notes, then the rule-based paraphraser runs.
+
+In tests on ZeroGPT, model rewrites from five different local models all still scored
+~100% AI, while rule-based changes were the only thing that moved the score, which is
+why `rules` is the default.
+
+### The `llm` engine
+
 Each round runs the text through four filters:
 
 1. **Rules**: strips well-known AI tells with no model involved: em dashes, stock
@@ -34,7 +65,9 @@ If no round passes, you get the round the detectors liked best. Text that alread
 passes is returned untouched.
 
 Each check takes 10 to 20 seconds. Free limits: ZeroGPT takes up to 15,000 characters;
-GPTZero needs at least 250 characters and gives guests a monthly allowance. If either
+GPTZero needs at least 250 characters and gives guests a monthly allowance. As of
+December 2026 GPTZero sometimes shows a captcha to automated browsers; the tool does
+not solve it, so set `DESLOPIFY_DETECTORS=zerogpt` if it keeps appearing. If either
 site changes its page, the selectors in `src/deslopifier/detectors/web.py` need updating.
 
 The tool returns the text plus a per-pass report and a "burstiness" score (how much
@@ -46,7 +79,7 @@ sentence length varies) before and after.
 
    ```sh
    ollama pull llama3.1:8b
-   ollama pull nomic-embed-text
+   ollama pull qwen3-embedding:4b
    ```
 
 2. Install the tool (Python 3.11+) and the browser used for detector checks:
@@ -75,18 +108,36 @@ deslopifier check essay.txt          # just score it
 
 ## Configuration
 
+Example for a shared Ollama server on the LAN, using a model that is already loaded
+there so no slow reload is needed:
+
+```sh
+claude mcp add deslopifier \
+  -e OLLAMA_HOST=http://192.168.1.200:11434 \
+  -e DESLOPIFY_MODEL=dyna-supreme \
+  -e DESLOPIFY_EMBED_MODEL=qwen3-embedding:4b \
+  -- deslopifier-mcp
+```
+
 Set these as environment variables (for Claude Code, pass them with
 `claude mcp add deslopifier -e DESLOPIFY_MODEL=qwen3:14b -- deslopifier-mcp`).
 
 | Variable | Default | What it does |
 | --- | --- | --- |
+| `DESLOPIFY_ENGINE` | `rules` | `rules` (no LLM), `extract` (no LLM, shortens), `restructure` (shortens), `style`, `llm`, or `hybrid`. |
+| `DESLOPIFY_INTENSITY` | `0.7` | How aggressively the rule-based paraphraser changes text (0 to 1). Flagged sentences always get 1. |
+| `DESLOPIFY_STYLE_EXAMPLES` | `~/.deslopifier/style-examples` | Folder of real human-written `.txt` messages used as style examples by the `style` and `restructure` engines. |
+| `DESLOPIFY_CANDIDATES` | `4` | Candidates the `style` and `restructure` engines sample per rewrite. |
 | `DESLOPIFY_MODEL` | `llama3.1:8b` | Ollama model used for rewrites. Bigger models rewrite better but need more RAM. |
-| `DESLOPIFY_EMBED_MODEL` | `nomic-embed-text` | Ollama embedding model for the meaning check. Set to empty to skip the similarity part. |
+| `DESLOPIFY_EMBED_MODEL` | `qwen3-embedding:4b` | Ollama embedding model for the meaning check. Set to empty to skip the similarity part. |
 | `DESLOPIFY_MIN_SIMILARITY` | `0.85` | How similar a rewrite must stay to the original (0 to 1). |
+| `DESLOPIFY_THINK` | `false` | Ask thinking models (Qwen 3.x, DeepSeek R1) not to think, which is faster. `auto` leaves it to the model. |
 | `OLLAMA_HOST` | `http://localhost:11434` | Where Ollama is running. |
 | `DESLOPIFY_MAX_ROUNDS` | `5` | Most rounds before giving up and returning the best one. |
 | `DESLOPIFY_DETECTORS` | `zerogpt,gptzero` | Which detector sites to check. Empty turns the loop off. |
 | `DESLOPIFY_THRESHOLD` | `0.2` | Pass when every detector scores the text below this AI probability. |
+| `DESLOPIFY_BROWSER_PATH` | unset | Path to an installed Chrome or Edge, if Playwright's own browser won't start (seen on some Windows PCs). |
+| `DESLOPIFY_BROWSER_CHANNEL` | unset | Alternative to the path: `chrome` or `msedge` uses the installed browser. |
 | `DESLOPIFY_HEADLESS` | off | Set to `1` to hide the browser window (sites may block this). |
 | `DESLOPIFY_TIMEOUT_S` | `300` | Timeout for one model call, in seconds. |
 

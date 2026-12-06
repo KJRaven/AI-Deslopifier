@@ -59,3 +59,16 @@ def test_text_stats():
     assert numbers(ORIGINAL) == {"3", "4500", "12"}
     assert numbers("It is 3.5% of 1,000.") == {"3.5", "1000"}
     assert {"Alice", "Chen", "Boston", "May"} <= proper_nouns(ORIGINAL)
+
+
+def test_names_skip_headings_hashtags_placeholders_and_line_starts():
+    t = ("## The Pros and Cons of Remote Work\n\nMoving on. We met Alice Chen in Boston.\n"
+         "Right now we use Slack.\n\n**Challenges and Navigating Them**\n"
+         "Thanks for the [mention 1-2 skills] help.\n\n#CareerGrowth #NewRole")
+    assert proper_nouns(t) == {"Alice", "Chen", "Boston", "Slack"}
+    assert numbers(t) == set()
+
+
+def test_contractions_and_possessives_not_names():
+    t = "We met. By then I've seen Monday's rush and Tuesday's follow-ups with Alice."
+    assert proper_nouns(t) == {"Monday", "Tuesday", "Alice"}

@@ -81,7 +81,9 @@ class Browser:
         headless: bool = False,
         profile_dir: Path = DEFAULT_PROFILE,
         executable_path: str | None = None,
+        channel: str | None = None,
     ) -> None:
+        self.channel = channel
         self.headless = headless
         self.profile_dir = profile_dir
         self.executable_path = executable_path
@@ -105,13 +107,15 @@ class Browser:
                     str(self.profile_dir), headless=self.headless,
                     viewport={"width": 1280, "height": 900},
                     executable_path=self.executable_path,
+                    channel=self.channel,
                 )
             except Exception as exc:
                 await self._pw.stop()
                 self._pw = None
                 raise DetectorError(
                     f"Could not start the browser for the detector checks ({exc}). "
-                    "Run `playwright install chromium`."
+                    "Run `playwright install chromium`, or set DESLOPIFY_BROWSER_PATH to an "
+                    "installed Chrome (or DESLOPIFY_BROWSER_CHANNEL=chrome)."
                 ) from exc
         return self._ctx
 
@@ -168,6 +172,14 @@ class ZeroGPTWeb:
     async def score(self, text: str) -> DetectorScore:
         if len(text) > self.max_chars:
             raise DetectorError(f"ZeroGPT's free page takes at most {self.max_chars} characters")
+        # The free page now and then never shows a result; a fresh page clears it.
+        for attempt in (1, 2):
+            score = await self._score_once(text, last=attempt == 2)
+            if score is not None:
+                return score
+        raise DetectorError("ZeroGPT gave no result twice (page changed, captcha, or rate limit?)")
+
+    async def _score_once(self, text: str, last: bool) -> DetectorScore | None:
         async with self.browser.page() as page:
             await _goto(page, self.url)
             box = page.locator("#textArea")
@@ -176,8 +188,23 @@ class ZeroGPTWeb:
             await page.locator("button.scoreButton").first.click()
             card = page.locator(".result-card").first
             score = await _poll(page, lambda: card.inner_text(), parse_zerogpt, self.timeout_s)
-        if score is None:
-            raise DetectorError("ZeroGPT gave no result (page changed, captcha, or rate limit?)")
+            if score is not None:
+                # ZeroGPT marks the sentences it thinks are AI-written; the targeted
+                # filter rewrites just those next round.
+                try:
+                    flagged = await card.locator("mark.highlight").all_inner_texts()
+                except Exception:
+                    flagged = []
+                score.detail["flagged"] = [f.strip() for f in flagged if f.strip()]
+            elif last:
+                # Keep evidence of what the page showed when it gave nothing.
+                try:
+                    await page.screenshot(
+                        path=str(self.browser.profile_dir.parent / "zerogpt-fail.png"),
+                        full_page=True,
+                    )
+                except Exception:
+                    pass
         return score
 
 
