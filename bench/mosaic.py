@@ -12,6 +12,10 @@ build: downloads emails through the public datasets-server API, splits bodies
        into clean sentences (6-30 words, no quotes, URLs, addresses or headers),
        embeds them with the configured embedding model, and saves
        bench/corpus/sentences.json + embeddings.npy.
+hybrid (default test variant): each sentence of the FULL text is swapped for its
+                  nearest human sentence only if cosine >= threshold (0.85/0.8/0.75/0.7),
+                  the rest kept, then a light rule paraphrase. Shows how many human
+                  sentences ZeroGPT needs, and what that costs in meaning.
 test:  for each AI email in bench/out (and the cut-down extract of each long text):
   mosaic          each sentence of the cut-down text replaced by its nearest human
                   sentence (no model; meaning will be loose)
@@ -38,7 +42,7 @@ from deslopifier.config import Settings  # noqa: E402
 from deslopifier.filters import _strip_preamble  # noqa: E402
 from deslopifier.llm import OllamaClient  # noqa: E402
 from deslopifier.meaning import MeaningCheck  # noqa: E402
-from deslopifier.paraphrase import _is_structural  # noqa: E402
+from deslopifier.paraphrase import Paraphraser, _is_structural  # noqa: E402
 from deslopifier.restructure import extract_core  # noqa: E402
 from deslopifier.text_stats import split_sentences  # noqa: E402
 
@@ -61,6 +65,18 @@ def _body_field(row: dict) -> str:
     return max(strings, key=len) if strings else ""
 
 
+_OK_CAPS = {"I", "I'm", "I'll", "I've", "I'd", "Monday", "Tuesday", "Wednesday", "Thursday",
+            "Friday", "Saturday", "Sunday", "January", "February", "March", "April", "May",
+            "June", "July", "August", "September", "October", "November", "December", "OK"}
+
+
+def _has_names(sentence: str) -> bool:
+    """Capitalised words after the first are usually people, firms or systems; leave
+    those sentences out so no real person's details get mixed into new text."""
+    return any(w[:1].isupper() and w.strip(".,;:!?'\"()") not in _OK_CAPS
+               for w in sentence.split()[1:])
+
+
 def clean_sentences(body: str) -> list[str]:
     # Stop at quoted or forwarded material.
     body = re.split(r"\n-+ ?(?:Original|Forwarded)|\n>|\nFrom: ", body)[0]
@@ -69,7 +85,8 @@ def clean_sentences(body: str) -> list[str]:
     for s in split_sentences(" ".join(lines)):
         s = re.sub(r"\s+", " ", s).strip()
         n = len(s.split())
-        if 6 <= n <= 30 and not _BAD.search(s) and s[:1].isupper() and s[-1:] in ".?!":
+        if (6 <= n <= 30 and not _BAD.search(s) and s[:1].isupper() and s[-1:] in ".?!"
+                and not _has_names(s)):
             out.append(s)
     return out
 
@@ -80,7 +97,17 @@ async def build(args, settings: Settings) -> int:
     sentences: list[str] = []
     seen = set()
     async with httpx.AsyncClient(timeout=60) as http:
-        for offset in range(0, args.emails, 100):
+        total = args.emails
+        try:
+            info = (await http.get("https://datasets-server.huggingface.co/size",
+                                   params={"dataset": DATASET})).json()
+            total = int(info["size"]["dataset"]["num_rows"])
+        except Exception as exc:
+            print(f"  ! size lookup failed ({exc}); reading from the start")
+        # Spread the pages over the whole dataset: neighbouring rows repeat a lot.
+        pages = max(1, args.emails // 100)
+        stride = max(100, (total - 100) // pages)
+        for offset in range(0, pages * stride, stride):
             r = await http.get(ROWS, params={"dataset": DATASET, "config": "default",
                                              "split": "train", "offset": offset, "length": 100})
             if r.status_code != 200:
@@ -92,7 +119,7 @@ async def build(args, settings: Settings) -> int:
                     if key not in seen:
                         seen.add(key)
                         sentences.append(s)
-            print(f"  fetched {offset + 100} emails, {len(sentences)} sentences", flush=True)
+            print(f"  page at {offset}: {len(sentences)} sentences", flush=True)
     sentences = sentences[: args.max_sentences]
     llm = OllamaClient(settings.model, settings.ollama_host, settings.timeout_s,
                        embed_model=settings.embed_model, think=False)
@@ -104,7 +131,7 @@ async def build(args, settings: Settings) -> int:
                 print(f"  embedded {i + 64}/{len(sentences)}", flush=True)
     finally:
         await llm.aclose()
-    arr = np.asarray(vecs, dtype=np.float32)
+    arr = np.asarray(vecs, dtype=np.float32)[:, : args.dims]
     arr /= np.linalg.norm(arr, axis=1, keepdims=True) + 1e-9
     np.save(CORPUS / "embeddings.npy", arr)
     (CORPUS / "sentences.json").write_text(json.dumps(sentences), encoding="utf-8")
@@ -139,10 +166,50 @@ async def test(args, settings: Settings) -> int:
     results: dict = {}
 
     async def nearest(texts: list[str], k: int) -> list[list[str]]:
-        q = np.asarray(await llm.embed(texts), dtype=np.float32)
+        q = np.asarray(await llm.embed(texts), dtype=np.float32)[:, : emb.shape[1]]
         q /= np.linalg.norm(q, axis=1, keepdims=True) + 1e-9
         idx = np.argsort(-(q @ emb.T), axis=1)[:, :k]
         return [[sentences[j] for j in row] for row in idx]
+
+    async def nearest_scored(texts: list[str]) -> list[tuple[str, float]]:
+        out = []
+        for i in range(0, len(texts), 32):
+            q = np.asarray(await llm.embed(texts[i:i + 32]), dtype=np.float32)[:, : emb.shape[1]]
+            q /= np.linalg.norm(q, axis=1, keepdims=True) + 1e-9
+            sims = q @ emb.T
+            best = np.argmax(sims, axis=1)
+            out.extend((sentences[j], float(sims[r, j])) for r, j in enumerate(best))
+        return out
+
+    async def hybrid(text: str, t: float, seed: int) -> tuple[str, float]:
+        """Swap a sentence for its nearest human sentence only when the match is
+        close (cosine >= t); keep the rest, then a light rule-based paraphrase."""
+        paras = text.strip().split("\n\n")
+        swapped = total = 0
+        out_paras = []
+        for para in paras:
+            lines = para.split("\n")
+            if all(_is_structural(l) for l in lines):
+                out_paras.append(para)
+                continue
+            sents = split_sentences(" ".join(l.strip() for l in lines if not _is_structural(l)))
+            if not sents:
+                out_paras.append(para)
+                continue
+            matches = await nearest_scored(sents)
+            new = []
+            for snt, (human, sim) in zip(sents, matches):
+                total += 1
+                if sim >= t:
+                    new.append(human)
+                    swapped += 1
+                else:
+                    new.append(snt)
+            head = [l for l in lines if _is_structural(l) and lines.index(l) == 0]
+            tail = [l for l in lines if _is_structural(l) and lines.index(l) > 0]
+            out_paras.append("\n".join(head + [" ".join(new)] + tail))
+        result = Paraphraser(seed=seed, intensity=0.5).rewrite("\n\n".join(out_paras))
+        return result, (swapped / total if total else 0.0)
 
     async def record(name, variant, original, text):
         (OUT / f"{name}__{variant}.txt").write_text(text, encoding="utf-8")
@@ -163,6 +230,14 @@ async def test(args, settings: Settings) -> int:
 
     try:
         for name, text in samples.items():
+            if "hybrid" in args.variants:
+                for t in args.thresholds:
+                    out, frac = await hybrid(text, t, seed=int(t * 100))
+                    await record(name, f"hybrid{t:.2f}", text, out)
+                    results[name][f"hybrid{t:.2f}"]["swapped"] = round(frac, 2)
+                    print(f"      swapped {frac:.0%} of sentences", flush=True)
+            if not {"mosaic", "fit"} & set(args.variants):
+                continue
             core = extract_core(text, keep_ratio=0.4)
             paras = core.split("\n\n")
             head = [p for p in paras if all(_is_structural(l) for l in p.splitlines())
@@ -175,7 +250,10 @@ async def test(args, settings: Settings) -> int:
                 continue
             cands = await nearest(points, 5)
             plain = "\n\n".join(head + [" ".join(c[0] for c in cands)] + tail)
-            await record(name, "mosaic", text, plain)
+            if "mosaic" in args.variants:
+                await record(name, "mosaic", text, plain)
+            if "fit" not in args.variants:
+                continue
             prompt = ""
             if head:
                 prompt += "GREETING: " + " / ".join(head) + "\n"
@@ -189,18 +267,28 @@ async def test(args, settings: Settings) -> int:
         await llm.aclose()
         await get_browser(settings).aclose()
 
-    print("\nsample                 mosaic   mosaic+fit")
+    variants = sorted({v for r in results.values() for v in r})
+    print("\nsample                " + "".join(f"{v:>14}" for v in variants))
     for name, r in results.items():
-        cells = [r.get(v, {}).get("zerogpt") for v in ("mosaic", "mosaic+fit")]
-        print(f"{name:<22}" + "".join(f"{'-' if c is None else f'{c:.0%}':>9}" for c in cells))
+        cells = [r.get(v, {}) for v in variants]
+        print(f"{name:<22}" + "".join(
+            f"{('-' if c.get('zerogpt') is None else format(c['zerogpt'], '.0%')) + ('/' + format(c['swapped'], '.0%') if 'swapped' in c else ''):>14}"
+            for c in cells))
+    print("(hybrid cells: ZeroGPT score / share of sentences swapped for human ones)")
     return 0
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("step", choices=["build", "test"])
-    ap.add_argument("--emails", type=int, default=3000)
-    ap.add_argument("--max-sentences", type=int, default=12000)
+    ap.add_argument("--emails", type=int, default=20000)
+    ap.add_argument("--max-sentences", type=int, default=60000)
+    ap.add_argument("--dims", type=int, default=1024,
+                    help="keep the first N embedding dimensions (Qwen3 embeddings are "
+                         "trained to allow this) to keep the index small")
+    ap.add_argument("--thresholds", type=float, nargs="*", default=[0.85, 0.8, 0.75, 0.7])
+    ap.add_argument("--variants", nargs="*", default=["hybrid"],
+                    help="mosaic, fit, hybrid")
     ap.add_argument("--only", nargs="*")
     args = ap.parse_args()
     settings = Settings.from_env()
