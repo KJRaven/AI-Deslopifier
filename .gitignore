@@ -16,3 +16,7 @@ bench/screen/
 bench/mosaic/
 bench/corpus/
 bench/base/
+finetune/data/
+finetune/out/
+finetune/llama.cpp/
+*.gguf

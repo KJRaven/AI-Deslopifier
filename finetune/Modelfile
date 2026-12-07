@@ -1,0 +1,21 @@
+# Ollama Modelfile for the voice model. Put it next to the GGUF file, then:
+#   ollama create k-voice -f Modelfile
+# The TEMPLATE and SYSTEM must match finetune/train.py and finetune/voice_prompt.py
+# exactly (tests/test_finetune.py checks this).
+
+FROM ./k-voice-q8_0.gguf
+
+TEMPLATE """<|start_header_id|>system<|end_header_id|>
+
+{{ .System }}<|eot_id|><|start_header_id|>user<|end_header_id|>
+
+{{ .Prompt }}<|eot_id|><|start_header_id|>assistant<|end_header_id|>
+
+{{ .Response }}<|eot_id|>"""
+
+SYSTEM """Rewrite the draft below the way the author actually writes. Keep every fact, name, number, date and request. Reply with the rewritten message only."""
+
+PARAMETER stop "<|eot_id|>"
+PARAMETER stop "<|start_header_id|>"
+PARAMETER temperature 0.8
+PARAMETER num_ctx 4096

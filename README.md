@@ -98,6 +98,12 @@ sentence length varies) before and after.
    Claude Code then has a `deslopify` tool (and `check_ai_score`, which only scores). Ask it to "deslopify this text" or tell it
    to run outgoing writing through the tool.
 
+## Fine-tuning a model on your own voice
+
+[docs/voice-finetune.md](docs/voice-finetune.md) is a step-by-step guide (with helper
+scripts in `finetune/`) to training a local model on your own writing, so it can rewrite
+AI drafts the way you write, then importing it into Ollama and scoring it on ZeroGPT.
+
 ## Command line
 
 ```sh
